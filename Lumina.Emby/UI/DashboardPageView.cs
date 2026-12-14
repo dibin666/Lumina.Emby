@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Emby.Web.GenericEdit.Common;
 using Emby.Web.GenericEdit.Elements;
 using Emby.Web.GenericEdit.Elements.List;
 using MediaBrowser.Controller.Entities;
@@ -19,6 +20,10 @@ namespace Lumina.Emby.UI
     public sealed class DashboardPageView : PluginPageViewBase
     {
         private readonly Plugin _plugin;
+        private readonly DashboardOptions _options = new();
+        private readonly HashSet<long> _expandedSeriesIds = new();
+        private readonly object _uiLock = new();
+        private string _selectedLibraryFilter = "ALL";
 
         public override string Caption => "Lumina.Emby";
         public override string SubCaption => "实时仪表盘";
@@ -29,7 +34,8 @@ namespace Lumina.Emby.UI
             ShowSave = false;
             AllowSave = false;
 
-            ContentData = BuildOptions();
+            ContentData = _options;
+            RefreshOptionsInPlace();
 
             if (_plugin.IntroDetectionEngine != null)
             {
@@ -44,18 +50,40 @@ namespace Lumina.Emby.UI
 
         private void OnDetectionProgressUpdated(object sender, OverallProgressSnapshot snapshot)
         {
-            ContentData = BuildOptions(snapshot);
+            RefreshOptionsInPlace(snapshot);
             RaiseUIViewInfoChanged();
         }
 
         private void OnSearchStatsChanged(object sender, SearchIndexStats stats)
         {
-            ContentData = BuildOptions();
+            RefreshOptionsInPlace();
             RaiseUIViewInfoChanged();
         }
 
         public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
         {
+            if (commandId != null && commandId.StartsWith("ToggleSeriesExpand", StringComparison.Ordinal))
+            {
+                var idText = commandId.Contains(':')
+                    ? commandId.Substring(commandId.IndexOf(':') + 1)
+                    : (!string.IsNullOrWhiteSpace(data) ? data : itemId);
+
+                if (long.TryParse(idText?.Trim().Trim('"'), out var sid))
+                {
+                    lock (_uiLock)
+                    {
+                        if (!_expandedSeriesIds.Remove(sid))
+                        {
+                            _expandedSeriesIds.Add(sid);
+                        }
+                    }
+                }
+
+                RefreshOptionsInPlace();
+                RaiseUIViewInfoChanged();
+                return Task.FromResult<IPluginUIView>(this);
+            }
+
             switch (commandId)
             {
                 case "StartIntroDetection":
@@ -72,81 +100,135 @@ namespace Lumina.Emby.UI
                     }
 
                     break;
+                case "FilterLibrary":
+                    lock (_uiLock)
+                    {
+                        var posted = (ContentData as DashboardOptions)?.SelectedLibraryFilter;
+                        _selectedLibraryFilter = !string.IsNullOrWhiteSpace(posted) ? posted : "ALL";
+                    }
+
+                    break;
                 case "RefreshDashboard":
                     break;
                 default:
                     return Task.FromResult<IPluginUIView>(null);
             }
 
-            ContentData = BuildOptions();
+            RefreshOptionsInPlace();
             RaiseUIViewInfoChanged();
             return Task.FromResult<IPluginUIView>(this);
         }
 
-        private DashboardOptions BuildOptions(OverallProgressSnapshot precomputed = null)
+        private void RefreshOptionsInPlace(OverallProgressSnapshot precomputed = null)
         {
-            var opts = new DashboardOptions();
-            var engine = _plugin.IntroDetectionEngine;
-            var searchSvc = _plugin.SearchIndexService;
-            var cfg = _plugin.ConfigStore?.Current ?? new PluginConfiguration();
-
-            var snap = precomputed ?? engine?.ProgressTracker.GetSnapshot() ?? new OverallProgressSnapshot();
-
-            // 1. Overall Detection Status & Progress Bar
-            var statusEnum = MapStatus(snap.State);
-            var workerSuffix = snap.IsRunning
-                ? $"（活跃线程 {snap.ActiveWorkers}/{snap.MaxConcurrency}）"
-                : cfg.EnableIntroOutroTakeover
-                    ? $"（已接管内置探测 · 并发 {cfg.MaxConcurrency} 线程）"
-                    : "（未启用接管）";
-
-            opts.DetectionStatus = new StatusItem("片头片尾探测引擎", snap.StatusMessage + workerSuffix, statusEnum);
-            opts.OverallProgress = new ProgressItem(
-                snap.Percent,
-                100,
-                snap.TotalEpisodes > 0
-                    ? $"{snap.CompletedEpisodes}/{snap.TotalEpisodes} 集 ({snap.Percent}%) · 片头 {snap.DetectedIntros} · 片尾 {snap.DetectedOutros}"
-                    : snap.StatusMessage);
-
-            opts.StartDetectionButton.IsEnabled = !snap.IsRunning;
-            opts.StopDetectionButton.IsEnabled = snap.IsRunning;
-
-            // 2. Search Index Status
-            if (searchSvc != null)
+            lock (_uiLock)
             {
-                var st = searchSvc.GetStats();
-                var sizeKb = st.DatabaseSizeBytes / 1024.0;
-                var timeStr = st.LastIndexedAt.HasValue
-                    ? st.LastIndexedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
-                    : "尚未构建";
-                var text = st.IsIndexing
-                    ? "正在构建索引..."
-                    : $"已索引 {st.TotalItems} 项（剧集 {st.SeriesCount} / 单集 {st.EpisodeCount} / 电影 {st.MovieCount}）· {sizeKb:F1} KB · 更新于 {timeStr}";
-                opts.SearchIndexStatus = new StatusItem(
-                    "中文增强搜索索引",
-                    text,
-                    st.IsIndexing ? ItemStatus.InProgress : (cfg.EnableChineseSearch ? ItemStatus.Succeeded : ItemStatus.Warning));
-                opts.RebuildSearchButton.IsEnabled = !st.IsIndexing;
-            }
+                var opts = ContentData as DashboardOptions ?? _options;
+                ContentData = opts;
 
-            // 3. Per-Library & Per-Series Progress Lists
-            if (snap.Libraries.Count > 0 || snap.Series.Count > 0)
-            {
-                PopulateFromLiveSnapshot(opts, snap);
-            }
-            else
-            {
-                PopulateIdleLibraryOverview(opts);
-            }
+                var engine = _plugin.IntroDetectionEngine;
+                var searchSvc = _plugin.SearchIndexService;
+                var cfg = _plugin.ConfigStore?.Current ?? new PluginConfiguration();
+                var snap = precomputed ?? engine?.ProgressTracker.GetSnapshot() ?? new OverallProgressSnapshot();
 
-            return opts;
+                // 1. Overall Detection Status & Progress Bar (hidden when idle so no bouncing indeterminate bar!)
+                var statusEnum = MapStatus(snap.State);
+                var statusLine = snap.IsRunning
+                    ? $"{snap.StatusMessage} · 活跃线程 {snap.ActiveWorkers}/{snap.MaxConcurrency}" +
+                      (string.IsNullOrEmpty(snap.CurrentSeriesSummary) ? string.Empty : $" · {snap.CurrentSeriesSummary}")
+                    : snap.StatusMessage + (cfg.EnableIntroOutroTakeover
+                        ? $"（已接管内置探测 · 并发 {cfg.MaxConcurrency} 线程）"
+                        : "（未启用接管）");
+
+                opts.DetectionStatus = new StatusItem("片头片尾探测引擎", statusLine, statusEnum);
+                opts.IsDetectionRunning = snap.IsRunning;
+                opts.ShowOverallProgress = snap.IsRunning || (snap.State == DetectionState.Completed && snap.TotalEpisodes > 0);
+                opts.ActiveCaption.IsVisible = snap.IsRunning;
+
+                if (opts.ShowOverallProgress)
+                {
+                    var pct = Math.Clamp(snap.Percent, 1, 100);
+                    opts.OverallProgress = new ProgressItem(
+                        pct,
+                        100,
+                        $"{snap.CompletedEpisodes}/{snap.TotalEpisodes} 集 ({pct}%) · 片头 {snap.DetectedIntros} · 片尾 {snap.DetectedOutros}");
+                }
+
+                // 2. Real-time Active Series & Per-Worker Episode List
+                opts.ActiveTasksList.Clear();
+                if (snap.IsRunning)
+                {
+                    if (snap.ActiveItems.Count > 0)
+                    {
+                        foreach (var w in snap.ActiveItems)
+                        {
+                            var sec = Math.Max(0, (int)(DateTimeOffset.UtcNow - w.StartedAt).TotalSeconds);
+                            opts.ActiveTasksList.Add(new GenericListItem(
+                                IconNames.speed,
+                                $"{w.SeriesName} [{w.LibraryName}] · {w.EpisodeLabel}",
+                                $"{w.Action}（已用 {sec}s）")
+                            {
+                                IconMode = ItemListIconMode.SmallInCircle,
+                                Status = ItemStatus.InProgress
+                            });
+                        }
+                    }
+                    else if (!string.IsNullOrEmpty(snap.CurrentSeriesSummary))
+                    {
+                        opts.ActiveTasksList.Add(new GenericListItem(
+                            IconNames.speed,
+                            snap.CurrentSeriesSummary,
+                            "正在准备/比对当前季音频指纹序列...")
+                        {
+                            IconMode = ItemListIconMode.SmallInCircle,
+                            Status = ItemStatus.InProgress
+                        });
+                    }
+                }
+
+                opts.StartDetectionButton.IsEnabled = !snap.IsRunning;
+                opts.StopDetectionButton.IsEnabled = snap.IsRunning;
+
+                // 3. Search Index Status
+                if (searchSvc != null)
+                {
+                    var st = searchSvc.GetStats();
+                    var sizeKb = st.DatabaseSizeBytes / 1024.0;
+                    var timeStr = st.LastIndexedAt.HasValue
+                        ? st.LastIndexedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
+                        : "尚未构建";
+                    var text = st.IsIndexing
+                        ? "正在后台构建索引..."
+                        : $"已索引 {st.TotalItems} 项（剧集 {st.SeriesCount} / 单集 {st.EpisodeCount} / 电影 {st.MovieCount}）· {sizeKb:F1} KB · 更新于 {timeStr}";
+                    opts.SearchIndexStatus = new StatusItem(
+                        "中文增强搜索索引",
+                        text,
+                        st.IsIndexing ? ItemStatus.InProgress : (cfg.EnableChineseSearch ? ItemStatus.Succeeded : ItemStatus.Warning));
+                    opts.RebuildSearchButton.IsEnabled = !st.IsIndexing;
+                }
+
+                // 4. Per-Library & Collapsed Per-Series Lists
+                opts.LibraryProgressList.Clear();
+                opts.SeriesProgressList.Clear();
+
+                if (snap.Libraries.Count > 0 || snap.Series.Count > 0)
+                {
+                    PopulateFromLiveSnapshot(opts, snap);
+                }
+                else
+                {
+                    PopulateIdleLibraryOverview(opts);
+                }
+            }
         }
 
-        private static void PopulateFromLiveSnapshot(DashboardOptions opts, OverallProgressSnapshot snap)
+        private void PopulateFromLiveSnapshot(DashboardOptions opts, OverallProgressSnapshot snap)
         {
+            UpdateLibraryFilterChoices(opts, snap.Libraries.Select(l => (l.LibraryName, l.LibraryName)));
+
             foreach (var lib in snap.Libraries)
             {
-                var item = new GenericListItem(
+                opts.LibraryProgressList.Add(new GenericListItem(
                     IconNames.folder,
                     lib.LibraryName,
                     $"剧集 {lib.CompletedSeries}/{lib.TotalSeries} · 单集 {lib.CompletedEpisodes}/{lib.TotalEpisodes} · 片头 {lib.DetectedIntros} / 片尾 {lib.DetectedOutros}")
@@ -156,12 +238,17 @@ namespace Lumina.Emby.UI
                     HasPercentage = true,
                     PercentComplete = lib.Percent,
                     Tag = new TagItem($"{lib.Percent}%", TagTypes.Light, lib.State == DetectionState.Completed ? "#52B54B" : null)
-                };
-                opts.LibraryProgressList.Add(item);
+                });
             }
 
             foreach (var ser in snap.Series)
             {
+                if (!MatchesLibraryFilter(ser.LibraryName))
+                {
+                    continue;
+                }
+
+                var isExpanded = _expandedSeriesIds.Contains(ser.SeriesId);
                 var serItem = new GenericListItem(
                     IconNames.tv,
                     $"{ser.SeriesName}  [{ser.LibraryName}]",
@@ -172,19 +259,29 @@ namespace Lumina.Emby.UI
                     HasPercentage = true,
                     PercentComplete = ser.Percent,
                     Tag = new TagItem($"{ser.Percent}%", TagTypes.Light, ser.State == DetectionState.Completed ? "#52B54B" : null),
-                    SubItems = new List<GenericListItem>()
+                    Button1 = new ButtonItem(isExpanded ? "收起单集" : "展开单集")
+                    {
+                        CommandId = $"ToggleSeriesExpand:{ser.SeriesId}",
+                        Data2 = ser.SeriesId.ToString(),
+                        ItemData = ser.SeriesId.ToString(),
+                        Icon = isExpanded ? IconNames.expand_less : IconNames.expand_more
+                    }
                 };
 
-                foreach (var ep in ser.Episodes.Take(30))
+                if (isExpanded && ser.Episodes.Count > 0)
                 {
-                    serItem.SubItems.Add(new GenericListItem(
-                        IconNames.play_circle_outline,
-                        ep.Label,
-                        ep.MarkerText)
+                    serItem.SubItems = new List<GenericListItem>(ser.Episodes.Count);
+                    foreach (var ep in ser.Episodes)
                     {
-                        IconMode = ItemListIconMode.SmallRegular,
-                        Status = MapStatus(ep.State)
-                    });
+                        serItem.SubItems.Add(new GenericListItem(
+                            IconNames.play_arrow,
+                            ep.Label,
+                            ep.MarkerText)
+                        {
+                            IconMode = ItemListIconMode.SmallRegular,
+                            Status = MapStatus(ep.State)
+                        });
+                    }
                 }
 
                 opts.SeriesProgressList.Add(serItem);
@@ -192,7 +289,8 @@ namespace Lumina.Emby.UI
         }
 
         /// <summary>
-        /// When no active run has occurred since server startup, show current library/series marker coverage.
+        /// When idle before a detection run, shows current Emby library/series marker coverage
+        /// with all series collapsed by default and episodes sorted cleanly by Season/Episode.
         /// </summary>
         private void PopulateIdleLibraryOverview(DashboardOptions opts)
         {
@@ -214,13 +312,14 @@ namespace Lumina.Emby.UI
 
                 if (episodes.Length == 0)
                 {
+                    UpdateLibraryFilterChoices(opts, Array.Empty<(string, string)>());
                     opts.LibraryProgressList.Add(new GenericListItem(IconNames.folder_open, "暂无剧集媒体库数据", "添加剧集媒体库后点击「开始片头片尾探测」即可查看实时进度。"));
                     opts.SeriesProgressList.Add(new GenericListItem(IconNames.tv, "暂无剧集记录", "等待扫描或手动触发探测。"));
                     return;
                 }
 
                 var libAgg = new Dictionary<string, (string Name, HashSet<long> SeriesIds, int TotalEp, int IntroEp, int OutroEp)>(StringComparer.OrdinalIgnoreCase);
-                var serAgg = new Dictionary<long, (string Name, string LibName, int TotalEp, int IntroEp, int OutroEp, List<GenericListItem> Subs)>();
+                var serAgg = new Dictionary<long, (long SeriesId, string Name, string LibName, int TotalEp, int IntroEp, int OutroEp, List<(int S, int E, string Label, string Marker, bool HasAny)> Eps)>();
 
                 foreach (var raw in episodes)
                 {
@@ -254,43 +353,41 @@ namespace Lumina.Emby.UI
 
                     if (!serAgg.TryGetValue(serId, out var sa))
                     {
-                        sa = (serName, libName, 0, 0, 0, new List<GenericListItem>());
+                        sa = (serId, serName, libName, 0, 0, 0, new List<(int, int, string, string, bool)>());
                     }
 
-                    var parts = new List<string>();
-                    if (hasIntro)
+                    if (_expandedSeriesIds.Contains(serId))
                     {
-                        parts.Add($"片头 {Fmt(introStart.StartPositionTicks)}-{Fmt(introEnd.StartPositionTicks)}");
-                    }
-
-                    if (hasOutro)
-                    {
-                        parts.Add($"片尾 {Fmt(credits.StartPositionTicks)}");
-                    }
-
-                    if (sa.Subs.Count < 30)
-                    {
-                        sa.Subs.Add(new GenericListItem(
-                            IconNames.play_circle_outline,
-                            $"S{(ep.ParentIndexNumber ?? 1):D2}E{(ep.IndexNumber ?? 0):D2} {ep.Name}",
-                            parts.Count > 0 ? string.Join(" | ", parts) : "未标记")
+                        var parts = new List<string>();
+                        if (hasIntro)
                         {
-                            IconMode = ItemListIconMode.SmallRegular,
-                            Status = parts.Count > 0 ? ItemStatus.Succeeded : ItemStatus.None
-                        });
+                            parts.Add($"片头 {Fmt(introStart.StartPositionTicks)}-{Fmt(introEnd.StartPositionTicks)}");
+                        }
+
+                        if (hasOutro)
+                        {
+                            parts.Add($"片尾 {Fmt(credits.StartPositionTicks)}");
+                        }
+
+                        var sNum = ep.ParentIndexNumber ?? 1;
+                        var eNum = ep.IndexNumber ?? 0;
+                        sa.Eps.Add((sNum, eNum, $"S{sNum:D2}E{eNum:D2} {ep.Name}", parts.Count > 0 ? string.Join(" | ", parts) : "未标记", parts.Count > 0));
                     }
 
-                    serAgg[serId] = (sa.Name, sa.LibName, sa.TotalEp + 1, sa.IntroEp + (hasIntro ? 1 : 0), sa.OutroEp + (hasOutro ? 1 : 0), sa.Subs);
+                    serAgg[serId] = (sa.SeriesId, sa.Name, sa.LibName, sa.TotalEp + 1, sa.IntroEp + (hasIntro ? 1 : 0), sa.OutroEp + (hasOutro ? 1 : 0), sa.Eps);
                 }
 
-                foreach (var la in libAgg.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+                var orderedLibs = libAgg.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                UpdateLibraryFilterChoices(opts, orderedLibs.Select(l => (l.Name, l.Name)));
+
+                foreach (var la in orderedLibs)
                 {
                     var covered = Math.Max(la.IntroEp, la.OutroEp);
                     var pct = la.TotalEp > 0 ? (int)Math.Clamp(covered * 100.0 / la.TotalEp, 0, 100) : 0;
                     opts.LibraryProgressList.Add(new GenericListItem(
                         IconNames.folder,
                         la.Name,
-                        $"剧集 {la.SeriesIds.Count} 部 · 共 {la.TotalEp} 集 · 已标记片头 {la.IntroEp} / 片尾 {la.OutroEp}")
+                        $"剧集 {la.SeriesIds.Count} 部 · 共 {la.TotalEp} 集 · 已有标记：片头 {la.IntroEp} / 片尾 {la.OutroEp}")
                     {
                         IconMode = ItemListIconMode.SmallInCircle,
                         Status = covered > 0 ? ItemStatus.Succeeded : ItemStatus.None,
@@ -300,28 +397,89 @@ namespace Lumina.Emby.UI
                     });
                 }
 
-                foreach (var sa in serAgg.Values.OrderBy(x => x.LibName, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+                foreach (var sa in serAgg.Values
+                             .OrderBy(x => x.LibName, StringComparer.OrdinalIgnoreCase)
+                             .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
                 {
+                    if (!MatchesLibraryFilter(sa.LibName))
+                    {
+                        continue;
+                    }
+
                     var covered = Math.Max(sa.IntroEp, sa.OutroEp);
                     var pct = sa.TotalEp > 0 ? (int)Math.Clamp(covered * 100.0 / sa.TotalEp, 0, 100) : 0;
-                    opts.SeriesProgressList.Add(new GenericListItem(
+                    var isExpanded = _expandedSeriesIds.Contains(sa.SeriesId);
+
+                    var serItem = new GenericListItem(
                         IconNames.tv,
                         $"{sa.Name}  [{sa.LibName}]",
-                        $"共 {sa.TotalEp} 集 · 已标记片头 {sa.IntroEp} / 片尾 {sa.OutroEp}")
+                        $"共 {sa.TotalEp} 集 · 已有标记：片头 {sa.IntroEp} / 片尾 {sa.OutroEp}")
                     {
                         IconMode = ItemListIconMode.SmallInCircle,
                         Status = covered > 0 ? ItemStatus.Succeeded : ItemStatus.None,
                         HasPercentage = true,
                         PercentComplete = pct,
                         Tag = new TagItem($"{pct}%", TagTypes.Light, covered == sa.TotalEp && sa.TotalEp > 0 ? "#52B54B" : null),
-                        SubItems = sa.Subs
-                    });
+                        Button1 = new ButtonItem(isExpanded ? "收起单集" : "展开单集")
+                        {
+                            CommandId = $"ToggleSeriesExpand:{sa.SeriesId}",
+                            Data2 = sa.SeriesId.ToString(),
+                            ItemData = sa.SeriesId.ToString(),
+                            Icon = isExpanded ? IconNames.expand_less : IconNames.expand_more
+                        }
+                    };
+
+                    if (isExpanded && sa.Eps.Count > 0)
+                    {
+                        serItem.SubItems = sa.Eps
+                            .OrderBy(e => e.S)
+                            .ThenBy(e => e.E)
+                            .Select(e => new GenericListItem(IconNames.play_arrow, e.Label, e.Marker)
+                            {
+                                IconMode = ItemListIconMode.SmallRegular,
+                                Status = e.HasAny ? ItemStatus.Succeeded : ItemStatus.None
+                            })
+                            .ToList();
+                    }
+
+                    opts.SeriesProgressList.Add(serItem);
                 }
             }
             catch
             {
                 // ignore overview errors
             }
+        }
+
+        private void UpdateLibraryFilterChoices(DashboardOptions opts, IEnumerable<(string Value, string Name)> libs)
+        {
+            var list = new List<EditorSelectOption>
+            {
+                new EditorSelectOption { Value = "ALL", Name = "全部媒体库" }
+            };
+
+            foreach (var (val, name) in libs)
+            {
+                if (!string.IsNullOrWhiteSpace(val) && list.All(x => !string.Equals(x.Value, val, StringComparison.OrdinalIgnoreCase)))
+                {
+                    list.Add(new EditorSelectOption { Value = val, Name = name });
+                }
+            }
+
+            opts.LibraryFilterList = list;
+            if (list.All(x => !string.Equals(x.Value, _selectedLibraryFilter, StringComparison.OrdinalIgnoreCase)))
+            {
+                _selectedLibraryFilter = "ALL";
+            }
+
+            opts.SelectedLibraryFilter = _selectedLibraryFilter;
+        }
+
+        private bool MatchesLibraryFilter(string libraryName)
+        {
+            return string.IsNullOrEmpty(_selectedLibraryFilter) ||
+                   string.Equals(_selectedLibraryFilter, "ALL", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(_selectedLibraryFilter, libraryName, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string Fmt(long ticks)

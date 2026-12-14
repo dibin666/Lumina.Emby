@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
-using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Logging;
@@ -132,17 +131,17 @@ namespace Lumina.Emby.IntroSkip
                 var doneCounter = 0;
                 using var workerSem = new SemaphoreSlim(cfg.MaxConcurrency, cfg.MaxConcurrency);
 
-                // Process seasons concurrently (bounded by MaxConcurrency) and also parallelize fingerprint extraction inside each season
-                var seasonTasks = groups.Select(async group =>
+                // Process seasons sequentially so all MaxConcurrency worker threads focus on finishing
+                // one season rapidly at a time, giving smooth real-time progress and clear active visibility.
+                foreach (var group in groups)
                 {
+                    ct.ThrowIfCancellationRequested();
                     await AnalyzeSeasonAsync(group, cfg, workerSem, () =>
                     {
                         var done = Interlocked.Increment(ref doneCounter);
                         externalProgress?.Report(Math.Min(100.0, done * 100.0 / totalEpisodes));
                     }, ct).ConfigureAwait(false);
-                }).ToArray();
-
-                await Task.WhenAll(seasonTasks).ConfigureAwait(false);
+                }
 
                 externalProgress?.Report(100);
                 var snap = _tracker.GetSnapshot();
@@ -198,8 +197,7 @@ namespace Lumina.Emby.IntroSkip
                 IsVirtualItem = false
             }, ct) ?? Array.Empty<BaseItem>();
 
-            // Map library folders for each episode
-            var virtualFolders = _libraryManager.GetVirtualFolders() ?? new List<MediaBrowser.Model.Entities.VirtualFolderInfo>();
+            var virtualFolders = _libraryManager.GetVirtualFolders() ?? new List<VirtualFolderInfo>();
             var folderMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var vf in virtualFolders)
             {
@@ -294,10 +292,15 @@ namespace Lumina.Emby.IntroSkip
             var results = new DetectedMarkers[n];
             var durations = new double[n];
             var existingChapters = new List<ChapterInfo>[n];
-            var needIntro = new bool[n];
-            var needOutro = new bool[n];
 
-            _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 检查已有标记与章节...", DetectionState.Running);
+            // Separate "needs audio fingerprint extraction" from "needs saving to Emby DB"
+            // so Tier-1 named chapter hits ALWAYS get persisted to Emby Chapters3!
+            var needExtractIntro = new bool[n];
+            var needExtractOutro = new bool[n];
+            var shouldSaveIntro = new bool[n];
+            var shouldSaveOutro = new bool[n];
+
+            _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 检查已有标记与内嵌章节 ({n} 集)", DetectionState.Running, forceNotify: true);
 
             // Step 1: Check existing markers & Tier-1 named chapters (zero decode!)
             for (var i = 0; i < n; i++)
@@ -314,10 +317,15 @@ namespace Lumina.Emby.IntroSkip
                 var hasExistingOutro = existingChapters[i].Any(c => c.MarkerType == MarkerType.CreditsStart);
 
                 results[i] = new DetectedMarkers();
-                needIntro[i] = cfg.DetectIntro && (cfg.OverwriteExistingMarkers || !hasExistingIntro);
-                needOutro[i] = cfg.DetectOutro && (cfg.OverwriteExistingMarkers || !hasExistingOutro);
+                var wantIntro = cfg.DetectIntro && (cfg.OverwriteExistingMarkers || !hasExistingIntro);
+                var wantOutro = cfg.DetectOutro && (cfg.OverwriteExistingMarkers || !hasExistingOutro);
 
-                if (hasExistingIntro && !needIntro[i])
+                needExtractIntro[i] = wantIntro;
+                needExtractOutro[i] = wantOutro;
+                shouldSaveIntro[i] = wantIntro;
+                shouldSaveOutro[i] = wantOutro;
+
+                if (hasExistingIntro && !wantIntro)
                 {
                     var s = existingChapters[i].First(c => c.MarkerType == MarkerType.IntroStart);
                     var e = existingChapters[i].First(c => c.MarkerType == MarkerType.IntroEnd);
@@ -326,15 +334,15 @@ namespace Lumina.Emby.IntroSkip
                     results[i].Source = "Existing";
                 }
 
-                if (hasExistingOutro && !needOutro[i])
+                if (hasExistingOutro && !wantOutro)
                 {
                     var c = existingChapters[i].First(ch => ch.MarkerType == MarkerType.CreditsStart);
                     results[i].CreditsStartSec = TimeSpan.FromTicks(c.StartPositionTicks).TotalSeconds;
                     results[i].Source = string.IsNullOrEmpty(results[i].Source) ? "Existing" : results[i].Source;
                 }
 
-                // Tier 1: Named chapter zero-decode detection
-                if (cfg.DetectionStrategy != DetectionStrategy.ChromaprintOnly && (needIntro[i] || needOutro[i]))
+                // Tier 1: Named chapter zero-decode detection (still marks shouldSave=true!)
+                if (cfg.DetectionStrategy != DetectionStrategy.ChromaprintOnly && (needExtractIntro[i] || needExtractOutro[i]))
                 {
                     var chDetected = BoundaryRefiner.TryDetectFromNamedChapters(
                         existingChapters[i],
@@ -343,47 +351,51 @@ namespace Lumina.Emby.IntroSkip
                         cfg.MaxIntroSeconds,
                         cfg.MaxOutroSeconds);
 
-                    if (needIntro[i] && chDetected.IntroStartSec.HasValue && chDetected.IntroEndSec.HasValue)
+                    if (needExtractIntro[i] && chDetected.IntroStartSec.HasValue && chDetected.IntroEndSec.HasValue)
                     {
                         results[i].IntroStartSec = chDetected.IntroStartSec;
                         results[i].IntroEndSec = chDetected.IntroEndSec;
                         results[i].Source = "Chapter";
-                        needIntro[i] = false;
+                        needExtractIntro[i] = false; // Skip ffmpeg extraction; still saved because shouldSaveIntro[i] == true!
                     }
 
-                    if (needOutro[i] && chDetected.CreditsStartSec.HasValue)
+                    if (needExtractOutro[i] && chDetected.CreditsStartSec.HasValue)
                     {
                         results[i].CreditsStartSec = chDetected.CreditsStartSec;
                         results[i].CreditsEndSec = chDetected.CreditsEndSec;
                         results[i].Source = string.IsNullOrEmpty(results[i].Source) ? "Chapter" : results[i].Source + "+Chapter";
-                        needOutro[i] = false;
+                        needExtractOutro[i] = false; // Skip ffmpeg extraction; still saved because shouldSaveOutro[i] == true!
                     }
                 }
             }
 
             // Step 2: Tier-2 Multi-threaded Chromaprint audio fingerprinting (for seasons with >= 2 episodes)
             var useChromaprint = cfg.DetectionStrategy != DetectionStrategy.ChapterAndBlackFrame && n >= 2;
-            var anyNeedIntro = useChromaprint && needIntro.Any(x => x);
-            var anyNeedOutro = useChromaprint && needOutro.Any(x => x);
+            var anyNeedIntro = useChromaprint && needExtractIntro.Any(x => x);
+            var anyNeedOutro = useChromaprint && needExtractOutro.Any(x => x);
 
             if (anyNeedIntro)
             {
-                _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 多线程提取片头音频指纹 ({n} 集)...", DetectionState.Running);
+                var doneIntroFp = 0;
+                _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片头指纹 (0/{n})", DetectionState.Running, forceNotify: true);
                 var introFps = new (uint[] Samples, double StartSec)[n];
 
                 var tasks = Enumerable.Range(0, n).Select(async idx =>
                 {
                     var ep = episodes[idx];
+                    var epLabel = FormatEpisodeLabel(group.SeasonNumber, ep, idx);
                     var dur = durations[idx] > 30 ? Math.Min(cfg.IntroSearchMinutes * 60.0, durations[idx] * 0.45) : cfg.IntroSearchMinutes * 60.0;
                     await workerSem.WaitAsync(ct).ConfigureAwait(false);
-                    _tracker.AdjustActiveWorkers(1);
+                    var workKey = _tracker.BeginEpisodeWork(group.SeriesId, group.LibraryName, group.SeriesName, epLabel, "提取片头指纹");
                     try
                     {
                         introFps[idx] = (await GetOrExtractFingerprintAsync(ep, "intro", 0, dur, ct).ConfigureAwait(false), 0);
                     }
                     finally
                     {
-                        _tracker.AdjustActiveWorkers(-1);
+                        var finished = Interlocked.Increment(ref doneIntroFp);
+                        _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片头指纹 ({finished}/{n})", DetectionState.Running);
+                        _tracker.EndEpisodeWork(workKey, group.SeriesId, countAsExtracted: !anyNeedOutro);
                         workerSem.Release();
                     }
                 }).ToArray();
@@ -393,7 +405,7 @@ namespace Lumina.Emby.IntroSkip
                 _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 比对片头指纹序列...", DetectionState.Running);
                 MatchSeasonSegments(
                     introFps,
-                    needIntro,
+                    needExtractIntro,
                     cfg.MinSegmentSeconds,
                     cfg.MaxIntroSeconds,
                     isIntro: true,
@@ -402,7 +414,8 @@ namespace Lumina.Emby.IntroSkip
 
             if (anyNeedOutro)
             {
-                _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 多线程提取片尾音频指纹 ({n} 集)...", DetectionState.Running);
+                var doneOutroFp = 0;
+                _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片尾指纹 (0/{n})", DetectionState.Running, forceNotify: true);
                 var outroFps = new (uint[] Samples, double StartSec)[n];
 
                 var tasks = Enumerable.Range(0, n).Select(async idx =>
@@ -411,21 +424,25 @@ namespace Lumina.Emby.IntroSkip
                     var totalDur = durations[idx];
                     if (totalDur < 120)
                     {
+                        Interlocked.Increment(ref doneOutroFp);
                         return;
                     }
 
+                    var epLabel = FormatEpisodeLabel(group.SeasonNumber, ep, idx);
                     var winDur = Math.Min(cfg.OutroSearchMinutes * 60.0, totalDur * 0.40);
                     var startSec = Math.Max(0, totalDur - winDur);
 
                     await workerSem.WaitAsync(ct).ConfigureAwait(false);
-                    _tracker.AdjustActiveWorkers(1);
+                    var workKey = _tracker.BeginEpisodeWork(group.SeriesId, group.LibraryName, group.SeriesName, epLabel, "提取片尾指纹");
                     try
                     {
                         outroFps[idx] = (await GetOrExtractFingerprintAsync(ep, "outro", startSec, winDur, ct).ConfigureAwait(false), startSec);
                     }
                     finally
                     {
-                        _tracker.AdjustActiveWorkers(-1);
+                        var finished = Interlocked.Increment(ref doneOutroFp);
+                        _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片尾指纹 ({finished}/{n})", DetectionState.Running);
+                        _tracker.EndEpisodeWork(workKey, group.SeriesId, countAsExtracted: true);
                         workerSem.Release();
                     }
                 }).ToArray();
@@ -435,7 +452,7 @@ namespace Lumina.Emby.IntroSkip
                 _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 比对片尾指纹序列...", DetectionState.Running);
                 MatchSeasonSegments(
                     outroFps,
-                    needOutro,
+                    needExtractOutro,
                     cfg.MinSegmentSeconds,
                     cfg.MaxOutroSeconds,
                     isIntro: false,
@@ -446,6 +463,8 @@ namespace Lumina.Emby.IntroSkip
             var finalizeTasks = Enumerable.Range(0, n).Select(async idx =>
             {
                 var ep = episodes[idx];
+                var epNum = ep.IndexNumber ?? (idx + 1);
+                var epLabel = FormatEpisodeLabel(group.SeasonNumber, ep, idx);
                 var res = results[idx];
                 var totalDur = durations[idx];
                 var failed = false;
@@ -453,10 +472,10 @@ namespace Lumina.Emby.IntroSkip
                 try
                 {
                     // Tier-3 Blackframe credits fallback for unmatched episodes
-                    if (needOutro[idx] && !res.CreditsStartSec.HasValue && cfg.EnableBlackFrameFallback && totalDur >= 120)
+                    if (needExtractOutro[idx] && !res.CreditsStartSec.HasValue && cfg.EnableBlackFrameFallback && totalDur >= 120)
                     {
                         await workerSem.WaitAsync(ct).ConfigureAwait(false);
-                        _tracker.AdjustActiveWorkers(1);
+                        var workKey = _tracker.BeginEpisodeWork(group.SeriesId, group.LibraryName, group.SeriesName, epLabel, "片尾黑帧检测");
                         try
                         {
                             var bfStart = await _refiner.DetectCreditsByBlackFrameAsync(
@@ -469,7 +488,7 @@ namespace Lumina.Emby.IntroSkip
                         }
                         finally
                         {
-                            _tracker.AdjustActiveWorkers(-1);
+                            _tracker.EndEpisodeWork(workKey, group.SeriesId);
                             workerSem.Release();
                         }
                     }
@@ -478,31 +497,31 @@ namespace Lumina.Emby.IntroSkip
                     if (cfg.EnableBoundaryRefinement && res.Source.Contains("Chromaprint", StringComparison.OrdinalIgnoreCase))
                     {
                         await workerSem.WaitAsync(ct).ConfigureAwait(false);
-                        _tracker.AdjustActiveWorkers(1);
+                        var workKey = _tracker.BeginEpisodeWork(group.SeriesId, group.LibraryName, group.SeriesName, epLabel, "静音边界精修");
                         try
                         {
-                            if (needIntro[idx] && res.IntroStartSec.HasValue && res.IntroEndSec.HasValue)
+                            if (needExtractIntro[idx] && res.IntroStartSec.HasValue && res.IntroEndSec.HasValue)
                             {
                                 res.IntroStartSec = await _refiner.SnapToSilenceAsync(ep.Path, res.IntroStartSec.Value, totalDur, preferSilenceEnd: true, ct).ConfigureAwait(false);
                                 res.IntroEndSec = await _refiner.SnapToSilenceAsync(ep.Path, res.IntroEndSec.Value, totalDur, preferSilenceEnd: false, ct).ConfigureAwait(false);
                             }
 
-                            if (needOutro[idx] && res.CreditsStartSec.HasValue)
+                            if (needExtractOutro[idx] && res.CreditsStartSec.HasValue)
                             {
                                 res.CreditsStartSec = await _refiner.SnapToSilenceAsync(ep.Path, res.CreditsStartSec.Value, totalDur, preferSilenceEnd: false, ct).ConfigureAwait(false);
                             }
                         }
                         finally
                         {
-                            _tracker.AdjustActiveWorkers(-1);
+                            _tracker.EndEpisodeWork(workKey, group.SeriesId);
                             workerSem.Release();
                         }
                     }
 
-                    // Persist native Emby ChapterInfo markers if anything new was detected
-                    var updateIntro = needIntro[idx] && res.IntroStartSec.HasValue && res.IntroEndSec.HasValue &&
+                    // Persist native Emby ChapterInfo markers (for Tier-1 Chapters, Tier-2 Chromaprint, AND Tier-3 BlackFrame!)
+                    var updateIntro = shouldSaveIntro[idx] && res.IntroStartSec.HasValue && res.IntroEndSec.HasValue &&
                                       res.IntroEndSec.Value > res.IntroStartSec.Value + 5;
-                    var updateOutro = needOutro[idx] && res.CreditsStartSec.HasValue && res.CreditsStartSec.Value > 30;
+                    var updateOutro = shouldSaveOutro[idx] && res.CreditsStartSec.HasValue && res.CreditsStartSec.Value > 30;
 
                     if (updateIntro || updateOutro)
                     {
@@ -519,7 +538,6 @@ namespace Lumina.Emby.IntroSkip
                     _logger.Warn($"[Lumina.Emby] Failed finalizing markers for '{ep.Name}': {ex.Message}");
                 }
 
-                var label = $"S{group.SeasonNumber:D2}E{(ep.IndexNumber ?? (idx + 1)):D2} {ep.Name}";
                 var parts = new List<string>();
                 if (res.IntroStartSec.HasValue && res.IntroEndSec.HasValue)
                 {
@@ -538,7 +556,9 @@ namespace Lumina.Emby.IntroSkip
                 _tracker.ReportEpisodeDone(
                     group.SeriesId,
                     ep.InternalId,
-                    label,
+                    group.SeasonNumber,
+                    epNum,
+                    epLabel,
                     res.IntroStartSec.HasValue && res.IntroEndSec.HasValue,
                     res.CreditsStartSec.HasValue,
                     markerText,
@@ -548,6 +568,11 @@ namespace Lumina.Emby.IntroSkip
             }).ToArray();
 
             await Task.WhenAll(finalizeTasks).ConfigureAwait(false);
+        }
+
+        private static string FormatEpisodeLabel(int seasonNumber, Episode ep, int idx)
+        {
+            return $"S{seasonNumber:D2}E{(ep.IndexNumber ?? (idx + 1)):D2} {ep.Name}";
         }
 
         private async Task<uint[]> GetOrExtractFingerprintAsync(
@@ -591,7 +616,6 @@ namespace Lumina.Emby.IntroSkip
                     continue;
                 }
 
-                // Pair with up to 4 nearest episodes (adjacent first: handles multi-OP/ED anime arcs cleanly)
                 var peerOffsets = new[] { 1, -1, 2, -2, 3, -3 };
                 var matches = new List<SegmentMatch>();
 
@@ -611,7 +635,6 @@ namespace Lumina.Emby.IntroSkip
                     if (m != null)
                     {
                         matches.Add(m);
-                        // High-confidence consensus from 2 peers is sufficient — saves extra pairwise comparisons!
                         if (matches.Count >= 2 && m.Confidence >= 0.72)
                         {
                             break;
@@ -624,12 +647,10 @@ namespace Lumina.Emby.IntroSkip
                     continue;
                 }
 
-                // Multi-peer consensus: prefer median/highest-confidence alignment
                 matches.Sort((a, b) => b.Confidence.CompareTo(a.Confidence));
                 var chosen = matches[0];
                 if (matches.Count >= 2 && Math.Abs(matches[0].Ep1StartSec - matches[1].Ep1StartSec) <= 3.0)
                 {
-                    // Average closely agreeing peers for sub-second precision
                     var start = (matches[0].Ep1StartSec + matches[1].Ep1StartSec) / 2.0;
                     var end = (matches[0].Ep1EndSec + matches[1].Ep1EndSec) / 2.0;
                     AssignMatch(results[i], isIntro, start, end);
@@ -722,6 +743,11 @@ namespace Lumina.Emby.IntroSkip
             }
 
             merged.Sort((a, b) => a.StartPositionTicks.CompareTo(b.StartPositionTicks));
+            for (var i = 0; i < merged.Count; i++)
+            {
+                merged[i].ChapterIndex = i;
+            }
+
             _itemRepository.SaveChapters(itemId, true, merged);
         }
 
