@@ -38,17 +38,20 @@ namespace Lumina.Emby.Configuration
             new EditorSelectOption
             {
                 Value = Configuration.DetectionStrategy.HybridSmart.ToString(),
-                Name = "智能混合（章节优先 + Chromaprint 指纹 + 静音/黑帧精修）[推荐]"
+                Name = "智能混合（章节优先 + Chromaprint 指纹 + 静音/黑帧精修）[推荐]",
+                IsEnabled = true
             },
             new EditorSelectOption
             {
                 Value = Configuration.DetectionStrategy.ChromaprintOnly.ToString(),
-                Name = "仅 Chromaprint 音频指纹比对"
+                Name = "仅 Chromaprint 音频指纹比对",
+                IsEnabled = true
             },
             new EditorSelectOption
             {
                 Value = Configuration.DetectionStrategy.ChapterAndBlackFrame.ToString(),
-                Name = "仅章节标记与黑帧探测（超低资源）"
+                Name = "仅章节标记与黑帧探测（超低资源）",
+                IsEnabled = true
             }
         };
 

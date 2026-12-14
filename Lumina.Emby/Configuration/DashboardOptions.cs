@@ -94,7 +94,7 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public List<EditorSelectOption> LibraryFilterList { get; set; } = new()
         {
-            new EditorSelectOption { Value = "ALL", Name = "全部媒体库" }
+            new EditorSelectOption { Value = "ALL", Name = "全部媒体库", IsEnabled = true }
         };
 
         [DisplayName("按剧集进度")]

@@ -57,14 +57,14 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public List<EditorSelectOption> ShuangpinSchemeList { get; } = new()
         {
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Xiaohe.ToString(), Name = "小鹤双拼" },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Ziranma.ToString(), Name = "自然码" },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Microsoft.ToString(), Name = "微软双拼" },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Sogou.ToString(), Name = "搜狗双拼" },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.SmartABC.ToString(), Name = "智能ABC" },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Ziguang.ToString(), Name = "紫光双拼" },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.PinyinPP.ToString(), Name = "拼音加加" },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.AllCommon.ToString(), Name = "全部主流方案（小鹤/自然码/微软/搜狗）" }
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Xiaohe.ToString(), Name = "小鹤双拼", IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Ziranma.ToString(), Name = "自然码", IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Microsoft.ToString(), Name = "微软双拼", IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Sogou.ToString(), Name = "搜狗双拼", IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.SmartABC.ToString(), Name = "智能ABC", IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Ziguang.ToString(), Name = "紫光双拼", IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.PinyinPP.ToString(), Name = "拼音加加", IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.AllCommon.ToString(), Name = "全部主流方案（小鹤/自然码/微软/搜狗）", IsEnabled = true }
         };
 
         [DisplayName("搜索索引触发规则")]
@@ -79,17 +79,20 @@ namespace Lumina.Emby.Configuration
             new EditorSelectOption
             {
                 Value = Configuration.SearchIndexTriggerMode.NewEpisodeOrMetadataRefresh.ToString(),
-                Name = "新剧集/单集元数据刷新时自动索引（默认）"
+                Name = "新剧集/单集元数据刷新时自动索引（默认）",
+                IsEnabled = true
             },
             new EditorSelectOption
             {
                 Value = Configuration.SearchIndexTriggerMode.AllLibraryChanges.ToString(),
-                Name = "所有媒体库项目新增/更新时实时索引"
+                Name = "所有媒体库项目新增/更新时实时索引",
+                IsEnabled = true
             },
             new EditorSelectOption
             {
                 Value = Configuration.SearchIndexTriggerMode.ScheduledOrManualOnly.ToString(),
-                Name = "仅手动触发或计划任务重建索引"
+                Name = "仅手动触发或计划任务重建索引",
+                IsEnabled = true
             }
         };
 
@@ -110,14 +113,14 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public List<EditorSelectOption> MediaTypeList { get; } = new()
         {
-            new EditorSelectOption { Value = "Movie", Name = "电影 (Movie)" },
-            new EditorSelectOption { Value = "Series", Name = "剧集 (Series)" },
-            new EditorSelectOption { Value = "Episode", Name = "单集 (Episode)" },
-            new EditorSelectOption { Value = "BoxSet", Name = "合集 (BoxSet)" },
-            new EditorSelectOption { Value = "Video", Name = "视频 (Video)" },
-            new EditorSelectOption { Value = "Person", Name = "演职人员 (Person)" },
-            new EditorSelectOption { Value = "MusicAlbum", Name = "音乐专辑 (MusicAlbum)" },
-            new EditorSelectOption { Value = "MusicArtist", Name = "音乐人 (MusicArtist)" }
+            new EditorSelectOption { Value = "Movie", Name = "电影 (Movie)", IsEnabled = true },
+            new EditorSelectOption { Value = "Series", Name = "剧集 (Series)", IsEnabled = true },
+            new EditorSelectOption { Value = "Episode", Name = "单集 (Episode)", IsEnabled = true },
+            new EditorSelectOption { Value = "BoxSet", Name = "合集 (BoxSet)", IsEnabled = true },
+            new EditorSelectOption { Value = "Video", Name = "视频 (Video)", IsEnabled = true },
+            new EditorSelectOption { Value = "Person", Name = "演职人员 (Person)", IsEnabled = true },
+            new EditorSelectOption { Value = "MusicAlbum", Name = "音乐专辑 (MusicAlbum)", IsEnabled = true },
+            new EditorSelectOption { Value = "MusicArtist", Name = "音乐人 (MusicArtist)", IsEnabled = true }
         };
 
         [DisplayName("当前索引状态")]

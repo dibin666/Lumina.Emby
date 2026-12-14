@@ -455,14 +455,14 @@ namespace Lumina.Emby.UI
         {
             var list = new List<EditorSelectOption>
             {
-                new EditorSelectOption { Value = "ALL", Name = "全部媒体库" }
+                new EditorSelectOption { Value = "ALL", Name = "全部媒体库", IsEnabled = true }
             };
 
             foreach (var (val, name) in libs)
             {
                 if (!string.IsNullOrWhiteSpace(val) && list.All(x => !string.Equals(x.Value, val, StringComparison.OrdinalIgnoreCase)))
                 {
-                    list.Add(new EditorSelectOption { Value = val, Name = name });
+                    list.Add(new EditorSelectOption { Value = val, Name = name, IsEnabled = true });
                 }
             }
 

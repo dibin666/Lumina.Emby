@@ -54,7 +54,8 @@ namespace Lumina.Emby.UI
                             libList.Add(new EditorSelectOption
                             {
                                 Value = vf.ItemId ?? vf.Name,
-                                Name = vf.Name
+                                Name = vf.Name,
+                                IsEnabled = true
                             });
                         }
                     }
