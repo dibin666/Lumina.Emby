@@ -1,4 +1,4 @@
-# StrmAssistant
+# Lumina.Emby
 
 Emby 插件（支持 4.10/4.11），放入 `plugins/` 即用，不改服务端。
 
@@ -7,4 +7,4 @@ Emby 插件（支持 4.10/4.11），放入 `plugins/` 即用，不改服务端�
 - **片头片尾探测**：接管内置探测，章节+多线程 Chromaprint+静音/黑帧精修，原生主题仪表盘分库、分剧集实时展示进度。
 
 ## 安装
-`dotnet build -c Release`，将 `StrmAssistant.dll` 放入 `plugins/` 重启。
+`dotnet build -c Release`，将 `Lumina.Emby.dll` 放入 `plugins/` 重启。

@@ -1,0 +1,73 @@
+using System.ComponentModel;
+using Emby.Web.GenericEdit;
+using Emby.Web.GenericEdit.Common;
+using Emby.Web.GenericEdit.Elements;
+using Emby.Web.GenericEdit.Elements.List;
+
+namespace Lumina.Emby.Configuration
+{
+    public sealed class DashboardOptions : EditableOptionsBase
+    {
+        public override string EditorTitle => "Lumina.Emby 实时仪表盘";
+
+        public override string EditorDescription =>
+            "实时监控片头片尾多线程解析进度（按媒体库、剧集分层展示）及中文增强搜索索引状态。";
+
+        [DisplayName("片头片尾探测状态")]
+        public StatusItem DetectionStatus { get; set; } = new("探测引擎", "空闲待命", ItemStatus.None);
+
+        [DisplayName("总体解析进度")]
+        public ProgressItem OverallProgress { get; set; } = new(0, 100, "尚未开始");
+
+        [DisplayName("中文搜索索引状态")]
+        public StatusItem SearchIndexStatus { get; set; } = new("中文搜索索引", "就绪", ItemStatus.Succeeded);
+
+        public ButtonItem StartDetectionButton { get; set; } = new("开始片头片尾探测")
+        {
+            Icon = IconNames.play_arrow,
+            CommandId = "StartIntroDetection",
+            IsEnabled = true
+        };
+
+        public ButtonItem StopDetectionButton { get; set; } = new("停止探测")
+        {
+            Icon = IconNames.stop,
+            CommandId = "StopIntroDetection",
+            IsEnabled = false
+        };
+
+        public ButtonItem RebuildSearchButton { get; set; } = new("重建搜索索引")
+        {
+            Icon = IconNames.manage_search,
+            CommandId = "RebuildSearchIndex",
+            IsEnabled = true
+        };
+
+        public ButtonItem RefreshDashboardButton { get; set; } = new("刷新状态")
+        {
+            Icon = IconNames.refresh,
+            CommandId = "RefreshDashboard",
+            IsEnabled = true
+        };
+
+        public SpacerItem Spacer1 { get; set; } = new(SpacerSize.Small);
+
+        public CaptionItem LibraryCaption { get; set; } = new("媒体库解析进度")
+        {
+            Icon = IconNames.folder_special
+        };
+
+        [DisplayName("按媒体库进度")]
+        public GenericItemList LibraryProgressList { get; set; } = new();
+
+        public SpacerItem Spacer2 { get; set; } = new(SpacerSize.Small);
+
+        public CaptionItem SeriesCaption { get; set; } = new("剧集解析进度与标记详情")
+        {
+            Icon = IconNames.tv
+        };
+
+        [DisplayName("按剧集进度")]
+        public GenericItemList SeriesProgressList { get; set; } = new();
+    }
+}

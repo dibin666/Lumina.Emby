@@ -6,7 +6,7 @@ import re
 import struct
 import zlib
 
-OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "StrmAssistant", "Resources")
+OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Lumina.Emby", "Resources")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 
