@@ -27,20 +27,4 @@
     <EmbeddedResource Include="Resources\thumb.png" />
   </ItemGroup>
 
-  <Target Name="ILRepacker" AfterTargets="Build">
-    <ItemGroup>
-      <InputAssemblies Include="$(OutputPath)$(AssemblyName).dll" />
-      <InputAssemblies Include="$(OutputPath)0Harmony.dll" />
-      <InputAssemblies Include="$(OutputPath)ToolGood.Words.dll" />
-    </ItemGroup>
-
-    <ILRepack
-      Parallel="true"
-      Internalize="true"
-      InputAssemblies="@(InputAssemblies)"
-      LibraryPath="$(OutputPath)"
-      TargetKind="Dll"
-      OutputFile="$(OutputPath)$(AssemblyName).dll" />
-  </Target>
-
 </Project>
