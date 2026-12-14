@@ -318,8 +318,11 @@ namespace Lumina.Emby.UI
                     return;
                 }
 
-                var libAgg = new Dictionary<string, (string Name, HashSet<long> SeriesIds, int TotalEp, int IntroEp, int OutroEp)>(StringComparer.OrdinalIgnoreCase);
-                var serAgg = new Dictionary<long, (long SeriesId, string Name, string LibName, int TotalEp, int IntroEp, int OutroEp, List<(int S, int E, string Label, string Marker, bool HasAny)> Eps)>();
+                var analyzedIds = _plugin.IntroDetectionEngine?.CacheRepository?.GetAllAnalyzedEpisodeIds()
+                                  ?? new HashSet<long>();
+
+                var libAgg = new Dictionary<string, (string Name, HashSet<long> SeriesIds, int TotalEp, int AnalyzedEp, int IntroEp, int OutroEp)>(StringComparer.OrdinalIgnoreCase);
+                var serAgg = new Dictionary<long, (long SeriesId, string Name, string LibName, int TotalEp, int AnalyzedEp, int IntroEp, int OutroEp, List<(int S, int E, string Label, string Marker, bool IsDone)> Eps)>();
 
                 foreach (var raw in episodes)
                 {
@@ -341,19 +344,20 @@ namespace Lumina.Emby.UI
 
                     var hasIntro = introStart != null && introEnd != null;
                     var hasOutro = credits != null;
+                    var isAnalyzed = analyzedIds.Contains(ep.InternalId) || hasIntro || hasOutro;
 
                     if (!libAgg.TryGetValue(libId, out var la))
                     {
-                        la = (libName, new HashSet<long>(), 0, 0, 0);
+                        la = (libName, new HashSet<long>(), 0, 0, 0, 0);
                     }
 
                     la.SeriesIds.Add(serId);
-                    la = (la.Name, la.SeriesIds, la.TotalEp + 1, la.IntroEp + (hasIntro ? 1 : 0), la.OutroEp + (hasOutro ? 1 : 0));
+                    la = (la.Name, la.SeriesIds, la.TotalEp + 1, la.AnalyzedEp + (isAnalyzed ? 1 : 0), la.IntroEp + (hasIntro ? 1 : 0), la.OutroEp + (hasOutro ? 1 : 0));
                     libAgg[libId] = la;
 
                     if (!serAgg.TryGetValue(serId, out var sa))
                     {
-                        sa = (serId, serName, libName, 0, 0, 0, new List<(int, int, string, string, bool)>());
+                        sa = (serId, serName, libName, 0, 0, 0, 0, new List<(int, int, string, string, bool)>());
                     }
 
                     if (_expandedSeriesIds.Contains(serId))
@@ -371,10 +375,13 @@ namespace Lumina.Emby.UI
 
                         var sNum = ep.ParentIndexNumber ?? 1;
                         var eNum = ep.IndexNumber ?? 0;
-                        sa.Eps.Add((sNum, eNum, $"S{sNum:D2}E{eNum:D2} {ep.Name}", parts.Count > 0 ? string.Join(" | ", parts) : "未标记", parts.Count > 0));
+                        var markerText = parts.Count > 0
+                            ? string.Join(" | ", parts)
+                            : (isAnalyzed ? "已解析（无重复片头片尾）" : "未解析");
+                        sa.Eps.Add((sNum, eNum, $"S{sNum:D2}E{eNum:D2} {ep.Name}", markerText, isAnalyzed));
                     }
 
-                    serAgg[serId] = (sa.SeriesId, sa.Name, sa.LibName, sa.TotalEp + 1, sa.IntroEp + (hasIntro ? 1 : 0), sa.OutroEp + (hasOutro ? 1 : 0), sa.Eps);
+                    serAgg[serId] = (sa.SeriesId, sa.Name, sa.LibName, sa.TotalEp + 1, sa.AnalyzedEp + (isAnalyzed ? 1 : 0), sa.IntroEp + (hasIntro ? 1 : 0), sa.OutroEp + (hasOutro ? 1 : 0), sa.Eps);
                 }
 
                 var orderedLibs = libAgg.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -382,18 +389,17 @@ namespace Lumina.Emby.UI
 
                 foreach (var la in orderedLibs)
                 {
-                    var covered = Math.Max(la.IntroEp, la.OutroEp);
-                    var pct = la.TotalEp > 0 ? (int)Math.Clamp(covered * 100.0 / la.TotalEp, 0, 100) : 0;
+                    var pct = la.TotalEp > 0 ? (int)Math.Clamp(la.AnalyzedEp * 100.0 / la.TotalEp, 0, 100) : 0;
                     opts.LibraryProgressList.Add(new GenericListItem(
                         IconNames.folder,
                         la.Name,
-                        $"剧集 {la.SeriesIds.Count} 部 · 共 {la.TotalEp} 集 · 已有标记：片头 {la.IntroEp} / 片尾 {la.OutroEp}")
+                        $"剧集 {la.SeriesIds.Count} 部 · 已解析 {la.AnalyzedEp}/{la.TotalEp} 集 · 片头 {la.IntroEp} / 片尾 {la.OutroEp}")
                     {
                         IconMode = ItemListIconMode.SmallInCircle,
-                        Status = covered > 0 ? ItemStatus.Succeeded : ItemStatus.None,
+                        Status = la.AnalyzedEp > 0 ? ItemStatus.Succeeded : ItemStatus.None,
                         HasPercentage = true,
                         PercentComplete = pct,
-                        Tag = new TagItem($"{pct}%", TagTypes.Light, covered == la.TotalEp && la.TotalEp > 0 ? "#52B54B" : null)
+                        Tag = new TagItem($"{pct}%", TagTypes.Light, la.AnalyzedEp == la.TotalEp && la.TotalEp > 0 ? "#52B54B" : null)
                     });
                 }
 
@@ -406,20 +412,19 @@ namespace Lumina.Emby.UI
                         continue;
                     }
 
-                    var covered = Math.Max(sa.IntroEp, sa.OutroEp);
-                    var pct = sa.TotalEp > 0 ? (int)Math.Clamp(covered * 100.0 / sa.TotalEp, 0, 100) : 0;
+                    var pct = sa.TotalEp > 0 ? (int)Math.Clamp(sa.AnalyzedEp * 100.0 / sa.TotalEp, 0, 100) : 0;
                     var isExpanded = _expandedSeriesIds.Contains(sa.SeriesId);
 
                     var serItem = new GenericListItem(
                         IconNames.tv,
                         $"{sa.Name}  [{sa.LibName}]",
-                        $"共 {sa.TotalEp} 集 · 已有标记：片头 {sa.IntroEp} / 片尾 {sa.OutroEp}")
+                        $"已解析 {sa.AnalyzedEp}/{sa.TotalEp} 集 · 片头 {sa.IntroEp} / 片尾 {sa.OutroEp}")
                     {
                         IconMode = ItemListIconMode.SmallInCircle,
-                        Status = covered > 0 ? ItemStatus.Succeeded : ItemStatus.None,
+                        Status = sa.AnalyzedEp > 0 ? ItemStatus.Succeeded : ItemStatus.None,
                         HasPercentage = true,
                         PercentComplete = pct,
-                        Tag = new TagItem($"{pct}%", TagTypes.Light, covered == sa.TotalEp && sa.TotalEp > 0 ? "#52B54B" : null),
+                        Tag = new TagItem($"{pct}%", TagTypes.Light, sa.AnalyzedEp == sa.TotalEp && sa.TotalEp > 0 ? "#52B54B" : null),
                         Button1 = new ButtonItem(isExpanded ? "收起单集" : "展开单集")
                         {
                             CommandId = $"ToggleSeriesExpand:{sa.SeriesId}",
@@ -437,7 +442,7 @@ namespace Lumina.Emby.UI
                             .Select(e => new GenericListItem(IconNames.play_arrow, e.Label, e.Marker)
                             {
                                 IconMode = ItemListIconMode.SmallRegular,
-                                Status = e.HasAny ? ItemStatus.Succeeded : ItemStatus.None
+                                Status = e.IsDone ? ItemStatus.Succeeded : ItemStatus.None
                             })
                             .ToList();
                     }

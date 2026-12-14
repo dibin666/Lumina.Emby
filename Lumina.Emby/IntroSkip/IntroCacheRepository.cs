@@ -39,6 +39,18 @@ namespace Lumina.Emby.IntroSkip
                     PRIMARY KEY (item_id, window_kind)
                 );
             ");
+
+            _db.Execute(@"
+                CREATE TABLE IF NOT EXISTS analyzed_episodes (
+                    item_id INTEGER PRIMARY KEY,
+                    mtime_ticks INTEGER NOT NULL,
+                    file_size INTEGER NOT NULL,
+                    has_intro INTEGER NOT NULL DEFAULT 0,
+                    has_outro INTEGER NOT NULL DEFAULT 0,
+                    source TEXT DEFAULT '',
+                    updated_at INTEGER NOT NULL
+                );
+            ");
         }
 
         public bool TryGetFingerprint(
@@ -143,9 +155,67 @@ namespace Lumina.Emby.IntroSkip
             }
         }
 
+        public void MarkEpisodeAnalyzed(long itemId, long mtimeTicks, long fileSize, bool hasIntro, bool hasOutro, string source)
+        {
+            try
+            {
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                _db.Execute(
+                    @"INSERT OR REPLACE INTO analyzed_episodes (item_id, mtime_ticks, file_size, has_intro, has_outro, source, updated_at)
+                      VALUES (?, ?, ?, ?, ?, COALESCE(?, ''), ?);",
+                    itemId,
+                    mtimeTicks,
+                    fileSize,
+                    hasIntro ? 1 : 0,
+                    hasOutro ? 1 : 0,
+                    source ?? string.Empty,
+                    now);
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[Lumina.Emby] Failed marking episode {itemId} analyzed: {ex.Message}");
+            }
+        }
+
+        public bool IsEpisodeAnalyzed(long itemId, long mtimeTicks, long fileSize)
+        {
+            try
+            {
+                var rows = _db.Query(
+                    "SELECT mtime_ticks, file_size FROM analyzed_episodes WHERE item_id = ?;",
+                    r => (Mtime: r.GetInt64(0), Size: r.GetInt64(1)),
+                    itemId);
+                return rows.Count > 0 && rows[0].Mtime == mtimeTicks && rows[0].Size == fileSize;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public System.Collections.Generic.HashSet<long> GetAllAnalyzedEpisodeIds()
+        {
+            var set = new System.Collections.Generic.HashSet<long>();
+            try
+            {
+                var ids = _db.Query("SELECT item_id FROM analyzed_episodes;", r => r.GetInt64(0));
+                foreach (var id in ids)
+                {
+                    set.Add(id);
+                }
+            }
+            catch
+            {
+                // ignore
+            }
+
+            return set;
+        }
+
         public void ClearAll()
         {
             _db.Execute("DELETE FROM fp_cache;");
+            _db.Execute("DELETE FROM analyzed_episodes;");
         }
 
         public int GetCachedCount()

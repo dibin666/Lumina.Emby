@@ -317,8 +317,13 @@ namespace Lumina.Emby.IntroSkip
                 var hasExistingOutro = existingChapters[i].Any(c => c.MarkerType == MarkerType.CreditsStart);
 
                 results[i] = new DetectedMarkers();
-                var wantIntro = cfg.DetectIntro && (cfg.OverwriteExistingMarkers || !hasExistingIntro);
-                var wantOutro = cfg.DetectOutro && (cfg.OverwriteExistingMarkers || !hasExistingOutro);
+                var fi = new FileInfo(ep.Path);
+                var mtime = fi.Exists ? fi.LastWriteTimeUtc.Ticks : ep.DateModified.UtcTicks;
+                var size = fi.Exists ? fi.Length : 0L;
+                var alreadyAnalyzed = !cfg.OverwriteExistingMarkers && _cacheRepository.IsEpisodeAnalyzed(ep.InternalId, mtime, size);
+
+                var wantIntro = cfg.DetectIntro && (cfg.OverwriteExistingMarkers || (!hasExistingIntro && !alreadyAnalyzed));
+                var wantOutro = cfg.DetectOutro && (cfg.OverwriteExistingMarkers || (!hasExistingOutro && !alreadyAnalyzed));
 
                 needExtractIntro[i] = wantIntro;
                 needExtractOutro[i] = wantOutro;
@@ -526,6 +531,20 @@ namespace Lumina.Emby.IntroSkip
                     if (updateIntro || updateOutro)
                     {
                         SaveNativeMarkers(ep.InternalId, existingChapters[idx], res, updateIntro, updateOutro);
+                    }
+
+                    if (!failed)
+                    {
+                        var fiDone = new FileInfo(ep.Path);
+                        var doneMtime = fiDone.Exists ? fiDone.LastWriteTimeUtc.Ticks : ep.DateModified.UtcTicks;
+                        var doneSize = fiDone.Exists ? fiDone.Length : 0L;
+                        _cacheRepository.MarkEpisodeAnalyzed(
+                            ep.InternalId,
+                            doneMtime,
+                            doneSize,
+                            res.IntroStartSec.HasValue && res.IntroEndSec.HasValue,
+                            res.CreditsStartSec.HasValue,
+                            res.Source);
                     }
                 }
                 catch (OperationCanceledException)
