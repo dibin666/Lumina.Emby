@@ -1,0 +1,18 @@
+# Build outputs
+bin/
+obj/
+out/
+dist/
+*.user
+*.suo
+.vs/
+.vscode/
+
+# Test media & local test runtime
+video_test/
+.emby-refs/
+.emby-test/
+*.log
+*.db
+*.db-shm
+*.db-wal
