@@ -37,7 +37,7 @@ namespace StrmAssistant.UI
 
         public virtual Task<IPluginUIView> OnSaveCommand(string itemId, string commandId, string data)
         {
-            return Task.FromResult<IPluginUIView>(null);
+            return Task.FromResult<IPluginUIView>(this);
         }
 
         public virtual Task Cancel()

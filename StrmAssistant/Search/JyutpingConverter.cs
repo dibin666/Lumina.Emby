@@ -73,18 +73,17 @@ namespace StrmAssistant.Search
         }
 
         /// <summary>
-        /// Converts a Chinese text into primary Jyutping syllable sequence plus alternate readings for polyphones.
+        /// Converts a Chinese text into up to maxVariants Cantonese Jyutping syllable sequences
+        /// (handling common polyphonic characters like 生=saang/sang, 來=loi/lai).
         /// </summary>
-        public (List<string> PrimarySyllables, List<string> AllSyllables) Convert(string text)
+        public List<List<string>> ConvertVariants(string text, int maxVariants = 8)
         {
-            var primary = new List<string>();
-            var all = new List<string>();
+            var sequences = new List<List<string>> { new List<string>() };
             if (string.IsNullOrWhiteSpace(text))
             {
-                return (primary, all);
+                return new List<List<string>>();
             }
 
-            // Convert phrase to Traditional first for better Cantonese character mapping
             var tradText = WordsHelper.ToTraditionalChinese(text);
             var useTrad = tradText.Length == text.Length;
 
@@ -96,7 +95,7 @@ namespace StrmAssistant.Search
                     continue;
                 }
 
-                string[] jps = null;
+                string[] jps;
                 if (useTrad && _charMap.TryGetValue(tradText[i], out var tVals))
                 {
                     jps = tVals;
@@ -111,16 +110,33 @@ namespace StrmAssistant.Search
                     continue;
                 }
 
-                primary.Add(jps[0]);
-                // Keep up to top 2 common readings to avoid excessive noise
-                var take = Math.Min(jps.Length, 2);
-                for (var k = 0; k < take; k++)
+                if (jps.Length == 1 || sequences.Count >= maxVariants)
                 {
-                    all.Add(jps[k]);
+                    foreach (var seq in sequences)
+                    {
+                        seq.Add(jps[0]);
+                    }
+                }
+                else
+                {
+                    var next = new List<List<string>>(Math.Min(sequences.Count * 2, maxVariants));
+                    var take = Math.Min(jps.Length, 2);
+                    foreach (var seq in sequences)
+                    {
+                        for (var k = 0; k < take && next.Count < maxVariants; k++)
+                        {
+                            var copy = new List<string>(seq.Count + 1);
+                            copy.AddRange(seq);
+                            copy.Add(jps[k]);
+                            next.Add(copy);
+                        }
+                    }
+
+                    sequences = next;
                 }
             }
 
-            return (primary, all);
+            return sequences[0].Count == 0 ? new List<List<string>>() : sequences;
         }
     }
 }

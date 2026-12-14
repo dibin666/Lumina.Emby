@@ -19,6 +19,7 @@ namespace StrmAssistant
         private readonly ILibraryManager _libraryManager;
         private readonly IItemRepository _itemRepository;
         private readonly IProviderManager _providerManager;
+        private readonly IFfmpegManager _ffmpegManager;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly ILogger _logger;
 
@@ -34,6 +35,7 @@ namespace StrmAssistant
             ILibraryManager libraryManager,
             IItemRepository itemRepository,
             IProviderManager providerManager,
+            IFfmpegManager ffmpegManager,
             IMediaEncoder mediaEncoder,
             ILogManager logManager)
         {
@@ -41,6 +43,7 @@ namespace StrmAssistant
             _libraryManager = libraryManager;
             _itemRepository = itemRepository;
             _providerManager = providerManager;
+            _ffmpegManager = ffmpegManager;
             _mediaEncoder = mediaEncoder;
             _logger = logManager.GetLogger("StrmAssistant");
         }
@@ -62,8 +65,9 @@ namespace StrmAssistant
                 _searchService = new SearchIndexService(_libraryManager, _providerManager, configStore, _searchRepo, _logger);
                 _searchPatcher = new SearchHarmonyPatcher(_itemRepository, configStore, _searchRepo, _logger);
 
+                var ffmpegPath = ResolveFfmpegPath();
                 _introCacheRepo = new IntroCacheRepository(dataFolder, _logger);
-                _introEngine = new IntroDetectionEngine(_libraryManager, _itemRepository, _mediaEncoder, configStore, _introCacheRepo, _logger);
+                _introEngine = new IntroDetectionEngine(_libraryManager, _itemRepository, ffmpegPath, configStore, _introCacheRepo, _logger);
                 _introTakeoverPatcher = new IntroTakeoverPatcher(configStore, _introEngine, _logger);
 
                 if (plugin != null)
@@ -77,12 +81,45 @@ namespace StrmAssistant
                 }
 
                 _searchService.EnsureInitialIndexInBackground();
-                _logger.Info($"[StrmAssistant] Plugin initialized successfully. DataFolder={dataFolder}");
+                _logger.Info($"[StrmAssistant] Plugin initialized successfully. DataFolder={dataFolder}, Ffmpeg={ffmpegPath}");
             }
             catch (Exception ex)
             {
                 _logger.ErrorException("[StrmAssistant] Failed to initialize PluginEntryPoint.", ex);
             }
+        }
+
+        private string ResolveFfmpegPath()
+        {
+            try
+            {
+                var p = _ffmpegManager?.FfmpegConfiguration?.EncoderPath;
+                if (!string.IsNullOrWhiteSpace(p))
+                {
+                    return p;
+                }
+            }
+            catch
+            {
+                // fallback below
+            }
+
+            try
+            {
+#pragma warning disable CS0618
+                var p = _mediaEncoder?.EncoderPath;
+#pragma warning restore CS0618
+                if (!string.IsNullOrWhiteSpace(p))
+                {
+                    return p;
+                }
+            }
+            catch
+            {
+                // fallback below
+            }
+
+            return File.Exists("/bin/ffmpeg") ? "/bin/ffmpeg" : "ffmpeg";
         }
 
         public void Dispose()

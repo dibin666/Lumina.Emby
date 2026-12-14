@@ -74,11 +74,13 @@ namespace StrmAssistant.UI
                     break;
                 case "RefreshDashboard":
                     break;
+                default:
+                    return Task.FromResult<IPluginUIView>(null);
             }
 
             ContentData = BuildOptions();
             RaiseUIViewInfoChanged();
-            return Task.FromResult<IPluginUIView>(null);
+            return Task.FromResult<IPluginUIView>(this);
         }
 
         private DashboardOptions BuildOptions(OverallProgressSnapshot precomputed = null)

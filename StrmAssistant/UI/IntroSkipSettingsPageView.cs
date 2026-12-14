@@ -96,7 +96,7 @@ namespace StrmAssistant.UI
 
             ContentData = BuildOptions();
             RaiseUIViewInfoChanged();
-            return Task.FromResult<IPluginUIView>(null);
+            return Task.FromResult<IPluginUIView>(this);
         }
 
         public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
@@ -109,10 +109,14 @@ namespace StrmAssistant.UI
             {
                 _plugin.IntroDetectionEngine?.CacheRepository?.ClearAll();
             }
+            else
+            {
+                return Task.FromResult<IPluginUIView>(null);
+            }
 
             ContentData = BuildOptions();
             RaiseUIViewInfoChanged();
-            return Task.FromResult<IPluginUIView>(null);
+            return Task.FromResult<IPluginUIView>(this);
         }
     }
 }

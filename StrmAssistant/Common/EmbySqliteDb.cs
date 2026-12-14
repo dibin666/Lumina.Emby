@@ -137,16 +137,17 @@ namespace StrmAssistant.Common
 
         public void Execute(string sql, params object[] parameters)
         {
+            var trimmed = sql.Trim().TrimEnd(';').Trim();
             lock (_connLock)
             {
                 CheckNotDisposed();
                 if (parameters == null || parameters.Length == 0)
                 {
-                    _executeMethod.Invoke(null, new object[] { _connection, sql });
+                    _executeMethod.Invoke(null, new object[] { _connection, trimmed });
                     return;
                 }
 
-                using var stmt = (IDisposable)_prepareMethod.Invoke(null, new object[] { _connection, sql });
+                using var stmt = (IDisposable)_prepareMethod.Invoke(null, new object[] { _connection, trimmed });
                 BindParams(stmt, parameters);
                 _moveNextMethod.Invoke(stmt, null);
             }
@@ -181,11 +182,12 @@ namespace StrmAssistant.Common
 
         public List<T> Query<T>(string sql, Func<RowReader, T> mapper, params object[] parameters)
         {
+            var trimmed = sql.Trim().TrimEnd(';').Trim();
             lock (_connLock)
             {
                 CheckNotDisposed();
                 var list = new List<T>();
-                using var stmt = (IDisposable)_prepareMethod.Invoke(null, new object[] { _connection, sql });
+                using var stmt = (IDisposable)_prepareMethod.Invoke(null, new object[] { _connection, trimmed });
                 if (parameters != null && parameters.Length > 0)
                 {
                     BindParams(stmt, parameters);
@@ -238,13 +240,14 @@ namespace StrmAssistant.Common
 
         private void ExecuteUnlocked(string sql, object[] parameters)
         {
+            var trimmed = sql.Trim().TrimEnd(';').Trim();
             if (parameters == null || parameters.Length == 0)
             {
-                _executeMethod.Invoke(null, new object[] { _connection, sql });
+                _executeMethod.Invoke(null, new object[] { _connection, trimmed });
                 return;
             }
 
-            using var stmt = (IDisposable)_prepareMethod.Invoke(null, new object[] { _connection, sql });
+            using var stmt = (IDisposable)_prepareMethod.Invoke(null, new object[] { _connection, trimmed });
             BindParams(stmt, parameters);
             _moveNextMethod.Invoke(stmt, null);
         }

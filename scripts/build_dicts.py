@@ -40,7 +40,9 @@ def build_jieba_dict(src_path: str, dst_path: str) -> None:
 
 
 def build_jyutping_dict(src_path: str, dst_path: str) -> None:
-    mapping: dict[str, list[str]] = {}
+    # Map char -> { toneless_jyutping: max_weight }
+    # In Rime jyut6ping3, omitted weight column means primary reading (100%).
+    mapping: dict[str, dict[str, float]] = {}
     in_body = False
     tone_re = re.compile(r"[1-6]+$")
     with open(src_path, "r", encoding="utf-8") as f:
@@ -60,11 +62,24 @@ def build_jyutping_dict(src_path: str, dst_path: str) -> None:
             jp = tone_re.sub("", parts[1].strip().lower())
             if not jp or not jp.isalpha():
                 continue
-            lst = mapping.setdefault(ch, [])
-            if jp not in lst:
-                lst.append(jp)
+            weight = 100.0
+            if len(parts) >= 3:
+                w_str = parts[2].strip().rstrip("%")
+                try:
+                    weight = float(w_str)
+                except ValueError:
+                    weight = 10.0
+            d = mapping.setdefault(ch, {})
+            if jp not in d or weight > d[jp]:
+                d[jp] = weight
 
-    lines = [f"{ch}\t{','.join(vals)}" for ch, vals in sorted(mapping.items())]
+    lines = []
+    for ch, d in sorted(mapping.items()):
+        ordered = sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))
+        max_w = ordered[0][1]
+        # Keep readings with weight > 0 when a positive-weight reading exists; cap at top 3
+        kept = [k for k, w in ordered if (w > 0 or max_w == 0)][:3]
+        lines.append(f"{ch}\t{','.join(kept)}")
     payload = ("\n".join(lines) + "\n").encode("utf-8")
     with gzip.open(dst_path, "wb", compresslevel=9) as gz:
         gz.write(payload)

@@ -43,7 +43,7 @@ namespace StrmAssistant.IntroSkip
         public IntroDetectionEngine(
             ILibraryManager libraryManager,
             IItemRepository itemRepository,
-            IMediaEncoder mediaEncoder,
+            string ffmpegPath,
             ConfigurationStore configStore,
             IntroCacheRepository cacheRepository,
             ILogger logger)
@@ -54,9 +54,6 @@ namespace StrmAssistant.IntroSkip
             _cacheRepository = cacheRepository;
             _logger = logger;
 
-#pragma warning disable CS0618
-            var ffmpegPath = mediaEncoder?.FfmpegConfig?.EncoderPath ?? mediaEncoder?.EncoderPath;
-#pragma warning restore CS0618
             _extractor = new ChromaprintExtractor(ffmpegPath, logger);
             _refiner = new BoundaryRefiner(ffmpegPath, logger);
             _tracker = new DetectionProgressTracker();

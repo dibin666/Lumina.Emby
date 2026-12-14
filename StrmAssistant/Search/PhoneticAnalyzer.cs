@@ -105,24 +105,21 @@ namespace StrmAssistant.Search
                 doc.Pinyin = string.Join(' ', pyTokens);
             }
 
-            // 4. Cantonese Jyutping (Full + Suffixes + Initials)
+            // 4. Cantonese Jyutping (Full + Suffixes + Initials across common polyphonic variants)
             if (config.EnableJyutping)
             {
                 var jpTokens = new HashSet<string>(StringComparer.Ordinal);
-                var (primaryJp, allJp) = JyutpingConverter.Instance.Convert(name ?? string.Empty);
-                AddSyllableIndexTokens(jpTokens, primaryJp, includeInitials: true);
-                foreach (var alt in allJp)
+                foreach (var variant in JyutpingConverter.Instance.ConvertVariants(name ?? string.Empty))
                 {
-                    if (!string.IsNullOrEmpty(alt))
-                    {
-                        jpTokens.Add(alt);
-                    }
+                    AddSyllableIndexTokens(jpTokens, variant, includeInitials: true);
                 }
 
                 if (!string.IsNullOrEmpty(originalTitle) && originalTitle != name)
                 {
-                    var (origJp, _) = JyutpingConverter.Instance.Convert(originalTitle);
-                    AddSyllableIndexTokens(jpTokens, origJp, includeInitials: true);
+                    foreach (var variant in JyutpingConverter.Instance.ConvertVariants(originalTitle, maxVariants: 4))
+                    {
+                        AddSyllableIndexTokens(jpTokens, variant, includeInitials: true);
+                    }
                 }
 
                 doc.Jyutping = string.Join(' ', jpTokens);
@@ -164,8 +161,10 @@ namespace StrmAssistant.Search
 
                 if (config.EnableJyutping)
                 {
-                    var (sJp, _) = JyutpingConverter.Instance.Convert(seriesName);
-                    AddSyllableIndexTokens(ctxTokens, sJp, includeInitials: true);
+                    foreach (var variant in JyutpingConverter.Instance.ConvertVariants(seriesName, maxVariants: 4))
+                    {
+                        AddSyllableIndexTokens(ctxTokens, variant, includeInitials: true);
+                    }
                 }
 
                 if (config.EnableShuangpin && seriesSyls.Count > 0)

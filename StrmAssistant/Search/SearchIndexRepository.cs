@@ -53,9 +53,9 @@ namespace StrmAssistant.Search
             _db.Execute(@"
                 CREATE TABLE IF NOT EXISTS indexed_items (
                     item_id INTEGER PRIMARY KEY,
-                    item_type TEXT NOT NULL,
-                    name TEXT NOT NULL,
-                    series_name TEXT NOT NULL DEFAULT '',
+                    item_type TEXT DEFAULT '',
+                    name TEXT DEFAULT '',
+                    series_name TEXT DEFAULT '',
                     date_modified INTEGER NOT NULL DEFAULT 0,
                     updated_at INTEGER NOT NULL
                 );
@@ -131,7 +131,7 @@ namespace StrmAssistant.Search
 
                     tx.Execute(
                         @"INSERT OR REPLACE INTO indexed_items (item_id, item_type, name, series_name, date_modified, updated_at)
-                          VALUES (?, ?, ?, ?, ?, ?);",
+                          VALUES (?, ?, ?, COALESCE(?, ''), ?, ?);",
                         doc.ItemId,
                         doc.ItemType,
                         doc.Name,
@@ -184,7 +184,7 @@ namespace StrmAssistant.Search
 
                     tx.Execute(
                         @"INSERT INTO indexed_items (item_id, item_type, name, series_name, date_modified, updated_at)
-                          VALUES (?, ?, ?, ?, ?, ?);",
+                          VALUES (?, ?, ?, COALESCE(?, ''), ?, ?);",
                         doc.ItemId,
                         doc.ItemType,
                         doc.Name,

@@ -104,19 +104,24 @@ namespace StrmAssistant.UI
 
             ContentData = BuildOptions();
             RaiseUIViewInfoChanged();
-            return Task.FromResult<IPluginUIView>(null);
+            return Task.FromResult<IPluginUIView>(this);
         }
 
         public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
         {
-            if (commandId == "RebuildSearchIndex" && _plugin.SearchIndexService != null)
+            if (commandId != "RebuildSearchIndex")
+            {
+                return Task.FromResult<IPluginUIView>(null);
+            }
+
+            if (_plugin.SearchIndexService != null)
             {
                 _ = Task.Run(() => _plugin.SearchIndexService.RebuildFullIndexAsync(null, default));
             }
 
             ContentData = BuildOptions();
             RaiseUIViewInfoChanged();
-            return Task.FromResult<IPluginUIView>(null);
+            return Task.FromResult<IPluginUIView>(this);
         }
     }
 }
