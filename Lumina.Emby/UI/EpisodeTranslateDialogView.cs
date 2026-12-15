@@ -37,7 +37,7 @@ namespace Lumina.Emby.UI
         public string ResultMessage { get; private set; } = string.Empty;
         public bool SubmittedFailed { get; private set; }
 
-        public override string Caption => "Lumina.Emby";
+        public override string Caption => "Lumina";
 
         public override string SubCaption => NativeUiLocalization.T("epDlg.title");
 

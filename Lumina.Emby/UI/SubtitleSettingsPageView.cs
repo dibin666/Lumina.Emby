@@ -29,7 +29,7 @@ namespace Lumina.Emby.UI
         private string _testExaMessage = string.Empty;
         private ItemStatus _testExaLevel = ItemStatus.None;
 
-        public override string Caption => "Lumina.Emby";
+        public override string Caption => "Lumina";
         public override string SubCaption => LuminaLocalization.T("sub.title");
 
         public SubtitleSettingsPageView(Plugin plugin) : base(plugin.Id.ToString("N"))

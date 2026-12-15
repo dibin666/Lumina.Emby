@@ -22,7 +22,7 @@ namespace Lumina.Emby.UI
         }
 
         public string PluginId { get; }
-        public virtual string Caption => "Lumina.Emby";
+        public virtual string Caption => "Lumina";
         public virtual string SubCaption => string.Empty;
         public IEditableObject ContentData { get; set; }
         public virtual UserDto User { get; set; }

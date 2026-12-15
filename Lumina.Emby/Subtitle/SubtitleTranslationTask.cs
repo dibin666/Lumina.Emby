@@ -15,7 +15,7 @@ namespace Lumina.Emby.Subtitle
 
         public string Description => LuminaLocalization.T("task.subtitle.desc");
 
-        public string Category => "Lumina.Emby";
+        public string Category => "Lumina";
 
         public Task Execute(CancellationToken cancellationToken, IProgress<double> progress)
         {

@@ -34,7 +34,7 @@ namespace Lumina.Emby.UI
         private string _boundUserId = string.Empty;
         private int _disposed;
 
-        public override string Caption => "Lumina.Emby";
+        public override string Caption => "Lumina";
 
         // MUST NOT be "字幕翻译" / "字幕翻譯" to avoid Web-UI detectPages() collision with admin Subtitle Settings tab.
         public override string SubCaption => NativeUiLocalization.T("userSub.subCaption");

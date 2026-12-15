@@ -11,7 +11,7 @@ namespace Lumina.Emby.UI
     {
         private readonly Plugin _plugin;
 
-        public override string Caption => "Lumina.Emby";
+        public override string Caption => "Lumina";
         public override string SubCaption => LuminaLocalization.T("search.title");
 
         public SearchSettingsPageView(Plugin plugin) : base(plugin.Id.ToString("N"))

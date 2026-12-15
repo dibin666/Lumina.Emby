@@ -15,7 +15,7 @@ namespace Lumina.Emby.Search
 
         public string Description => LuminaLocalization.T("task.search.desc");
 
-        public string Category => "Lumina.Emby";
+        public string Category => "Lumina";
 
         public async Task Execute(CancellationToken cancellationToken, IProgress<double> progress)
         {

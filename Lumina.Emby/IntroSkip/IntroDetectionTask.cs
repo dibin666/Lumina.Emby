@@ -15,7 +15,7 @@ namespace Lumina.Emby.IntroSkip
 
         public string Description => LuminaLocalization.T("task.intro.desc");
 
-        public string Category => "Lumina.Emby";
+        public string Category => "Lumina";
 
         public async Task Execute(CancellationToken cancellationToken, IProgress<double> progress)
         {

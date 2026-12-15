@@ -33,7 +33,7 @@ namespace Lumina.Emby.UI
         private bool _waitingForRefreshFeedback;
         private volatile bool _disposed;
 
-        public override string Caption => "Lumina.Emby";
+        public override string Caption => "Lumina";
         public override string SubCaption => LuminaLocalization.T("dash.title");
 
         public DashboardPageView(Plugin plugin) : base(plugin.Id.ToString("N"))

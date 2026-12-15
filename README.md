@@ -1,4 +1,4 @@
-# Lumina.Emby
+# Lumina
 
 Emby 4.10/4.11 增强插件，无需修改服务端文件。
 

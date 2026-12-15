@@ -26,7 +26,7 @@ namespace Lumina.Emby.UI
         private int _currentPage = 1;
         private bool _justCleared;
 
-        public override string Caption => "Lumina.Emby";
+        public override string Caption => "Lumina";
         public override string SubCaption => LuminaLocalization.T("logs.title");
 
         public LogsPageView(Plugin plugin) : base(plugin.Id.ToString("N"))

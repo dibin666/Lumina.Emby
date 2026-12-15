@@ -67,7 +67,7 @@ namespace Lumina.Emby.UI
             }
         }
 
-        public override string Caption => "Lumina.Emby";
+        public override string Caption => "Lumina";
 
         public override string SubCaption => NativeUiLocalization.T("seriesDlg.title");
 

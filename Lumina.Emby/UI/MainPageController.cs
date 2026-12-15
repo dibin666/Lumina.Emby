@@ -54,7 +54,7 @@ namespace Lumina.Emby.UI
             PageInfo = new PluginPageInfo
             {
                 Name = "LuminaEmby",
-                DisplayName = "Lumina.Emby",
+                DisplayName = "Lumina",
                 EnableInMainMenu = true,
                 MenuSection = "server",
                 MenuIcon = "dashboard",
