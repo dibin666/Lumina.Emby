@@ -30,6 +30,9 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public bool ShowAdminActions { get; set; } = true;
 
+        [Browsable(false)]
+        public bool HasMultiplePages { get; set; }
+
         [DisplayNameL(nameof(NativeUiStrings.SeriesSummaryLabel), typeof(NativeUiStrings))]
         public StatusItem SeriesSummaryStatus { get; set; } = new(
             NativeUiLocalization.T("seriesDlg.summaryLabel"),
@@ -73,18 +76,22 @@ namespace Lumina.Emby.Configuration
             Icon = IconNames.list
         };
 
+        [VisibleCondition(nameof(HasMultiplePages), SimpleCondition.IsTrue)]
         public ButtonItem PrevPageButton { get; set; } = new(NativeUiLocalization.T("seriesDlg.btn.prevPage"))
         {
             Icon = IconNames.navigate_before,
             CommandId = "SeriesDialogPrevPage",
-            IsEnabled = false
+            IsEnabled = false,
+            IsVisible = false
         };
 
+        [VisibleCondition(nameof(HasMultiplePages), SimpleCondition.IsTrue)]
         public ButtonItem NextPageButton { get; set; } = new(NativeUiLocalization.T("seriesDlg.btn.nextPage"))
         {
             Icon = IconNames.navigate_next,
             CommandId = "SeriesDialogNextPage",
-            IsEnabled = false
+            IsEnabled = false,
+            IsVisible = false
         };
 
         [DisplayNameL(nameof(NativeUiStrings.SeriesEpisodesListLabel), typeof(NativeUiStrings))]

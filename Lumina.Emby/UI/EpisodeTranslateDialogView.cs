@@ -39,16 +39,7 @@ namespace Lumina.Emby.UI
 
         public override string Caption => "Lumina.Emby";
 
-        public override string SubCaption
-        {
-            get
-            {
-                var lang = LuminaLocalization.GetCurrentLanguage();
-                return !string.IsNullOrWhiteSpace(_snapshot?.EpisodeLabel)
-                    ? NativeUiLocalization.Format(lang, "epDlg.titleNamed", _snapshot.EpisodeLabel)
-                    : NativeUiLocalization.T("epDlg.title", lang);
-            }
-        }
+        public override string SubCaption => NativeUiLocalization.T("epDlg.title");
 
         public override PluginViewOptions ViewOptions
         {
@@ -283,9 +274,10 @@ namespace Lumina.Emby.UI
             var titleTarget = !string.IsNullOrWhiteSpace(snap.EpisodeLabel)
                 ? snap.EpisodeLabel
                 : (!string.IsNullOrWhiteSpace(snap.Title) ? snap.Title : $"#{_episodeId}");
-            opts.DynamicTitle = NativeUiLocalization.Format(lang, "epDlg.titleNamed", titleTarget);
+            opts.DynamicTitle = BuildItemHeader(snap, titleTarget);
 
-            var headerLabel = BuildItemHeader(snap, titleTarget);
+            var extCount = snap.TranslatableTracks.Count(t => t.IsExternal);
+            var embCount = snap.TranslatableTracks.Count - extCount;
             if (!snap.ItemFound)
             {
                 opts.ItemSummaryStatus = new StatusItem(
@@ -295,16 +287,22 @@ namespace Lumina.Emby.UI
             }
             else if (snap.HasTranslatableTracks)
             {
+                var summaryText = !string.IsNullOrWhiteSpace(snap.LibraryName)
+                    ? NativeUiLocalization.Format(lang, "epDlg.itemSummaryWithLib", snap.LibraryName, extCount, embCount, snap.TranslatedTracks.Count)
+                    : NativeUiLocalization.Format(lang, "epDlg.itemSummaryText", extCount, embCount, snap.TranslatedTracks.Count);
                 opts.ItemSummaryStatus = new StatusItem(
                     NativeUiLocalization.T("epDlg.itemSummaryLabel", lang),
-                    NativeUiLocalization.Format(lang, "epDlg.itemSummaryText", headerLabel, snap.TranslatableTracks.Count, snap.TranslatedTracks.Count),
+                    summaryText,
                     ItemStatus.None);
             }
             else
             {
+                var noTrackText = !string.IsNullOrWhiteSpace(snap.LibraryName)
+                    ? NativeUiLocalization.Format(lang, "epDlg.itemSummaryNoTracksWithLib", snap.LibraryName)
+                    : NativeUiLocalization.T("epDlg.itemSummaryNoTracks", lang);
                 opts.ItemSummaryStatus = new StatusItem(
                     NativeUiLocalization.T("epDlg.itemSummaryLabel", lang),
-                    NativeUiLocalization.Format(lang, "epDlg.itemSummaryNoTracks", headerLabel),
+                    noTrackText,
                     ItemStatus.Warning);
             }
 
@@ -416,11 +414,10 @@ namespace Lumina.Emby.UI
                 foreach (var tr in filteredTracks)
                 {
                     var key = GetTrackKey(tr);
-                    var label = !string.IsNullOrWhiteSpace(tr.OptionLabel) ? tr.OptionLabel : tr.DisplayName;
                     trackChoices.Add(new EditorSelectOption
                     {
                         Value = key,
-                        Name = label,
+                        Name = FormatTrackOptionLabel(tr, lang),
                         IsEnabled = true
                     });
                 }
@@ -457,13 +454,63 @@ namespace Lumina.Emby.UI
             }
 
             parts.Add(fallbackTitle);
+            return string.Join(" · ", parts);
+        }
 
-            if (!string.IsNullOrWhiteSpace(snap.LibraryName))
+        private static string FormatTrackOptionLabel(EpisodeSubtitleTrackDetail tr, LuminaLanguage lang)
+        {
+            if (tr == null)
             {
-                parts.Add($"[{snap.LibraryName}]");
+                return string.Empty;
             }
 
-            return string.Join(" · ", parts);
+            var originBadge = tr.IsExternal
+                ? $"[{LuminaLocalization.T("sub.origin.external", lang)}]"
+                : $"[{LuminaLocalization.T("sub.origin.embedded", lang)} #{tr.StreamIndex}]";
+
+            var rawLang = string.IsNullOrWhiteSpace(tr.Language) ? "und" : tr.Language.Trim();
+            var friendlyLang = !string.IsNullOrWhiteSpace(tr.LanguageDisplayName)
+                ? NativeUiLocalization.ToLocaleText(tr.LanguageDisplayName, lang)
+                : rawLang;
+            var langSegment = !string.Equals(friendlyLang, rawLang, StringComparison.OrdinalIgnoreCase)
+                ? $"{friendlyLang} ({rawLang})"
+                : rawLang;
+
+            var format = !string.IsNullOrWhiteSpace(tr.Format)
+                ? tr.Format.Trim().ToUpperInvariant()
+                : (!string.IsNullOrWhiteSpace(tr.Codec) ? tr.Codec.Trim().ToUpperInvariant() : string.Empty);
+
+            var segments = new List<string> { $"{originBadge} {langSegment}" };
+            if (!string.IsNullOrWhiteSpace(format))
+            {
+                segments.Add(format);
+            }
+
+            if (tr.IsExternal)
+            {
+                if (!string.IsNullOrWhiteSpace(tr.FileName))
+                {
+                    segments.Add(tr.FileName);
+                }
+
+                if (!string.IsNullOrWhiteSpace(tr.Title) &&
+                    (string.IsNullOrWhiteSpace(tr.FileName) ||
+                     tr.FileName.IndexOf(tr.Title, StringComparison.OrdinalIgnoreCase) < 0))
+                {
+                    segments.Add(tr.Title);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(tr.Title))
+            {
+                segments.Add(tr.Title);
+            }
+            else if (!string.IsNullOrWhiteSpace(tr.FileName) &&
+                     !tr.FileName.StartsWith("Track #", StringComparison.OrdinalIgnoreCase))
+            {
+                segments.Add(tr.FileName);
+            }
+
+            return string.Join(" · ", segments);
         }
 
         private static List<EpisodeSubtitleTrackDetail> FilterTracksByLanguage(

@@ -330,6 +330,7 @@ namespace Lumina.Emby.UI
                 opts.SearchKeyword = _searchKeyword;
                 opts.SearchButton.Caption = NativeUiLocalization.T("userSub.btn.search", lang);
                 opts.ClearButton.Caption = NativeUiLocalization.T("userSub.btn.clear", lang);
+                opts.ClearButton.IsEnabled = !string.IsNullOrWhiteSpace(_searchKeyword);
                 opts.RefreshButton.Caption = NativeUiLocalization.T("userSub.btn.refresh", lang);
 
                 // Media search results scoped strictly to the resolved domain user

@@ -68,16 +68,7 @@ namespace Lumina.Emby.UI
 
         public override string Caption => "Lumina.Emby";
 
-        public override string SubCaption
-        {
-            get
-            {
-                var lang = LuminaLocalization.GetCurrentLanguage();
-                return !string.IsNullOrWhiteSpace(_seriesName)
-                    ? NativeUiLocalization.Format(lang, "seriesDlg.titleNamed", _seriesName)
-                    : NativeUiLocalization.T("seriesDlg.title", lang);
-            }
-        }
+        public override string SubCaption => NativeUiLocalization.T("seriesDlg.title");
 
         public SeriesEpisodesDialogView(
             Plugin plugin,
@@ -348,7 +339,9 @@ namespace Lumina.Emby.UI
                 var hasAnyActive = details.Episodes.Any(e => e.HasActiveSubtitleJob);
                 _hadActiveJobInSeries = hasAnyActive;
 
-                opts.DynamicTitle = NativeUiLocalization.Format(lang, "seriesDlg.titleNamed", _seriesName);
+                opts.DynamicTitle = string.IsNullOrWhiteSpace(details.LibraryName)
+                    ? _seriesName
+                    : $"{_seriesName} · {details.LibraryName}";
                 opts.ShowAdminActions = _allowAdminActions;
 
                 var autoText = details.SubtitleAutoEnabled
@@ -373,7 +366,7 @@ namespace Lumina.Emby.UI
                         : ItemStatus.None);
 
                 opts.SeriesSummaryStatus = new StatusItem(
-                    string.IsNullOrWhiteSpace(details.LibraryName) ? _seriesName : $"{_seriesName} [{details.LibraryName}]",
+                    NativeUiLocalization.T("seriesDlg.summaryLabel", lang),
                     summaryText,
                     summaryLevel);
 
@@ -401,17 +394,18 @@ namespace Lumina.Emby.UI
                 var totalEpisodes = details.Episodes.Count;
                 var totalPages = Math.Max(1, (int)Math.Ceiling(totalEpisodes / (double)PageSize));
                 _currentPage = Math.Clamp(_currentPage, 1, totalPages);
+                var hasMultiplePages = totalPages > 1;
 
-                opts.EpisodesCaption.Caption = NativeUiLocalization.Format(
-                    lang,
-                    "seriesDlg.episodesCaption",
-                    _currentPage,
-                    totalPages,
-                    totalEpisodes);
+                opts.HasMultiplePages = hasMultiplePages;
+                opts.EpisodesCaption.Caption = hasMultiplePages
+                    ? NativeUiLocalization.Format(lang, "seriesDlg.episodesCaption", _currentPage, totalPages, totalEpisodes)
+                    : NativeUiLocalization.Format(lang, "seriesDlg.episodesCaptionSingle", totalEpisodes);
                 opts.PrevPageButton.Caption = NativeUiLocalization.T("seriesDlg.btn.prevPage", lang);
                 opts.NextPageButton.Caption = NativeUiLocalization.T("seriesDlg.btn.nextPage", lang);
-                opts.PrevPageButton.IsEnabled = _currentPage > 1;
-                opts.NextPageButton.IsEnabled = _currentPage < totalPages;
+                opts.PrevPageButton.IsVisible = hasMultiplePages;
+                opts.NextPageButton.IsVisible = hasMultiplePages;
+                opts.PrevPageButton.IsEnabled = hasMultiplePages && _currentPage > 1;
+                opts.NextPageButton.IsEnabled = hasMultiplePages && _currentPage < totalPages;
 
                 opts.EpisodesList.Clear();
                 if (totalEpisodes == 0)
