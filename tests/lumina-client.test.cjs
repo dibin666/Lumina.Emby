@@ -93,12 +93,14 @@ function browserSuite() {
           <div class="page"><div class="scrollFrameY" style="overflow-y:auto"><div class="scrollSlider"><div class="tabContent"><div class="readOnlyContent" style="max-width:720px">
             <h2 class="mainSubTitle">仪表盘</h2><p class="editorDescription">查看探测、翻译与搜索状态。</p>
             <form class="genericEditForm"><div class="genericEditContainer">
-              <div class="fldContainer" data-id="DetectionStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">片头片尾探测</div><div class="listItemBodyText secondary">空闲</div></div></div></div></div>
-              <div class="fldContainer statusItem" data-id="SubtitleStatus"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">AI 字幕翻译</div><div class="listItemBodyText secondary">就绪</div></div></div></div>
-              <div class="fldContainer progressItem hide" data-id="OverallProgress"><progress value="0" max="100"></progress></div>
-              <div class="captionItem hide">正在处理</div>
-              <div class="fldContainer hide" data-id="ActiveTasksList"><div class="paperList"></div></div>
-              <div class="fldContainer statusItem" data-id="SearchIndexStatus"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">中文搜索索引</div><div class="listItemBodyText secondary">就绪</div></div></div></div>
+              <div class="fldContainer" data-id="DetectionStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">片头片尾探测</div><div class="listItemBodyText secondary">空闲待命 · 并发 4 线程</div></div></div></div></div>
+              <div class="fldContainer statusItem" data-id="SubtitleStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">AI 字幕翻译</div><div class="listItemBodyText secondary">OpenAI Chat / gpt-4o-mini · 自动翻译已开 · 自动 2 部</div></div></div></div></div>
+              <div class="fldContainer statusItem" data-id="SearchIndexStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">中文搜索索引</div><div class="listItemBodyText secondary">已索引 120 项（剧集 10 / 单集 100 / 电影 10）· 45.2 KB · 未构建</div></div></div></div></div>
+              <div class="fldContainer progressItem hide" data-id="OverallProgress"><progress value="83" max="100"></progress><div class="progressText">10/12 集 (83%) · 片头 10 / 片尾 10</div></div>
+              <div class="captionItem hide" data-id="ActiveCaption">正在处理（2 项）</div>
+              <div class="fldContainer hide" data-id="ActiveTasksList"><div class="paperList">
+                <div class="listItem"><div class="listItemBody"><div class="listItemBodyText">[字幕翻译] 测试剧集 · S01E01</div><div class="listItemBodyText secondary">AI 翻译第 4/8 批 · 批次 3/8 · 15/40 条</div></div><span class="itemTag">49%</span></div>
+              </div></div>
               <div class="buttonGroup">
                 <button type="button" data-data1="StartIntroDetection"><span class="emby-button-foreground">开始探测</span></button>
                 <button type="button" data-data1="StopIntroDetection" disabled><span class="emby-button-foreground">停止探测</span></button>
@@ -106,9 +108,10 @@ function browserSuite() {
                 <button type="button" data-data1="RebuildSearchIndex"><span class="emby-button-foreground">重建索引</span></button>
                 <button type="button" data-data1="RefreshDashboard"><span class="emby-button-foreground">刷新</span></button>
               </div>
-              <div class="captionItem">媒体库概览</div>
-              <div class="fldContainer" data-id="LibraryProgressList"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">日剧库</div><div class="listItemBodyText secondary">10 部 · 已解析 100/100 集</div></div><span class="itemTag">100%</span></div></div></div>
-              <div class="captionItem">剧集进度</div>
+              <div class="fldContainer statusItem hide" data-id="OperationFeedbackStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">操作提示</div><div class="listItemBodyText secondary">媒体库概览已刷新。</div></div></div></div></div>
+              <div class="captionItem" data-id="LibraryCaption">媒体库概览 · 更新于 12:34:56</div>
+              <div class="fldContainer" data-id="LibraryProgressList"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">日剧库</div><div class="listItemBodyText secondary">10 部 · 已解析 100/100 集 · 片头 98 / 片尾 95 · 字幕 100 · 已译 42</div></div><span class="itemTag">100%</span></div></div></div>
+              <div class="captionItem" data-id="SeriesCaption">剧集进度（第 1/3 页 · 共 30 部）</div>
               <div class="selectContainer"><label>媒体库</label><select id="dash-lib-filter" data-id="SelectedLibraryFilter"><option value="ALL">全部媒体库</option><option value="1">日剧库</option></select></div>
               <div class="inputContainer"><label>搜索剧集</label><input type="text" data-id="SeriesSearchKeyword"></div>
               <div class="selectContainer"><label>每页剧集数</label><select data-id="SelectedSeriesPageSize"><option value="6">6 部/页</option><option value="12">12 部/页</option></select></div>
@@ -120,8 +123,8 @@ function browserSuite() {
               </div>
               <div class="fldContainer" data-id="SeriesProgressList"><div class="paperList">
                 <div class="listItem">
-                  <div class="listItemBody"><div class="listItemBodyText">测试剧集</div><div class="listItemBodyText secondary">已解析 12/12 · 片头 12 / 片尾 12 · 外挂字幕 12 · 已译 12</div></div>
-                  <span class="itemTag">100%</span>
+                  <div class="listItemBody"><div class="listItemBodyText">测试剧集</div><div class="listItemBodyText secondary">已解析 10/12 · 片头 10 / 片尾 10 · 外挂字幕 12 · 已译 0</div></div>
+                  <span class="itemTag">83%</span>
                   <button type="button" data-data1="ToggleAutoSeries:11"><span class="emby-button-foreground">自动翻译：开</span></button>
                   <button type="button" data-data1="OpenSeriesDetails:11"><span class="emby-button-foreground">单集详情</span></button>
                   <button type="button" data-data1="TranslateSeries:11"><span class="emby-button-foreground">翻译全剧</span></button>
@@ -168,10 +171,52 @@ function browserSuite() {
             check(tab.classList.contains("lumina-active-tab") && tab.classList.contains("lumina-mode-wide"), "dashboard tab missing wide mode classes");
             const scroller = document.querySelector(".scrollFrameY");
             check(!scroller.classList.contains("lumina-scroll-locked") && window.getComputedStyle(scroller).overflowY !== "hidden", "dashboard should preserve native scrolling");
-            // 3 visible status cards (separated only by hidden elements) should share a 3-column row
-            check(document.querySelector('[data-id="DetectionStatus"]').classList.contains("lumina-col-4"), "DetectionStatus not in 3-col status row");
-            check(document.querySelector('[data-id="SubtitleStatus"]').classList.contains("lumina-col-4"), "SubtitleStatus not in 3-col status row");
-            check(document.querySelector('[data-id="SearchIndexStatus"]').classList.contains("lumina-col-4"), "SearchIndexStatus not in 3-col status row");
+            // 3 contiguous status cards share a 3-column row when idle
+            const detCard = document.querySelector('[data-id="DetectionStatus"]');
+            const subCard = document.querySelector('[data-id="SubtitleStatus"]');
+            const idxCard = document.querySelector('[data-id="SearchIndexStatus"]');
+            check(detCard.classList.contains("lumina-col-4"), "DetectionStatus not in 3-col status row when idle");
+            check(subCard.classList.contains("lumina-col-4"), "SubtitleStatus not in 3-col status row when idle");
+            check(idxCard.classList.contains("lumina-col-4"), "SearchIndexStatus not in 3-col status row when idle");
+            // BLOCKER 2 regression guard: StatusItem inner .paperList .listItem must have 0px padding (never double-padded) in light & dark themes
+            const checkStatusCardPadding = (themeLabel) => {
+                const cardCs = window.getComputedStyle(detCard);
+                const innerListCs = window.getComputedStyle(detCard.querySelector(".paperList"));
+                const innerItemCs = window.getComputedStyle(detCard.querySelector(".paperList .listItem"));
+                check(cardCs.paddingTop === "10px" && cardCs.paddingLeft === "14px", `${themeLabel}: status card outer padding wrong: ${cardCs.padding}`);
+                check(innerListCs.paddingTop === "0px" && innerListCs.paddingLeft === "0px", `${themeLabel}: status card .paperList padding leaked: ${innerListCs.padding}`);
+                check(
+                    innerItemCs.paddingTop === "0px" && innerItemCs.paddingRight === "0px" && innerItemCs.paddingBottom === "0px" && innerItemCs.paddingLeft === "0px",
+                    `${themeLabel}: status card .paperList .listItem double-padded: ${innerItemCs.padding}`
+                );
+                const listItemCs = window.getComputedStyle(document.querySelector('[data-id="SeriesProgressList"] .paperList .listItem'));
+                check(listItemCs.paddingTop === "10px" && listItemCs.paddingLeft === "14px", `${themeLabel}: regular list row lost padding: ${listItemCs.padding}`);
+            };
+            check(form.classList.contains("lumina-light"), "expected light theme on #f6f6f6 body");
+            checkStatusCardPadding("light");
+            document.body.style.backgroundColor = "#141414";
+            T.detectPages();
+            check(!form.classList.contains("lumina-light"), "expected dark theme on #141414 body");
+            checkStatusCardPadding("dark");
+            document.body.style.backgroundColor = "";
+            T.detectPages();
+            // BLOCKER 1 regression guard: revealing OverallProgress, ActiveCaption, ActiveTasksList & OperationFeedbackStatus keeps 3 status cards 3-up
+            const overallProg = document.querySelector('[data-id="OverallProgress"]');
+            const activeCap = document.querySelector('[data-id="ActiveCaption"]');
+            const activeList = document.querySelector('[data-id="ActiveTasksList"]');
+            const opFeedback = document.querySelector('[data-id="OperationFeedbackStatus"]');
+            overallProg.classList.remove("hide");
+            activeCap.classList.remove("hide");
+            activeList.classList.remove("hide");
+            opFeedback.classList.remove("hide");
+            T.detectPages();
+            check(detCard.classList.contains("lumina-col-4"), "DetectionStatus dropped out of 3-col row when active");
+            check(subCard.classList.contains("lumina-col-4"), "SubtitleStatus dropped out of 3-col row when active");
+            check(idxCard.classList.contains("lumina-col-4"), "SearchIndexStatus dropped out of 3-col row when active");
+            check(overallProg.classList.contains("lumina-native-progress") && !overallProg.classList.contains("lumina-col-4"), "OverallProgress should be full-width progress bar");
+            check(activeCap.classList.contains("lumina-native-caption") && !activeCap.classList.contains("lumina-col-4"), "ActiveCaption should be full-width caption");
+            check(activeList.classList.contains("lumina-native-list") && !activeList.classList.contains("lumina-col-4"), "ActiveTasksList should be full-width list");
+            check(opFeedback.classList.contains("lumina-native-status") && !opFeedback.classList.contains("lumina-col-4") && !opFeedback.classList.contains("lumina-col-6"), "standalone OperationFeedbackStatus should span full width");
             // 3 adjacent series filter controls should share a 3-column toolbar
             check(document.querySelector('[data-id="SelectedLibraryFilter"]').closest(".selectContainer").classList.contains("lumina-col-4"), "library filter not in 3-col toolbar");
             check(document.querySelector('[data-id="SeriesSearchKeyword"]').closest(".inputContainer").classList.contains("lumina-col-4"), "series search not in 3-col toolbar");
@@ -197,21 +242,39 @@ function browserSuite() {
             T.detectPages();
             check(form.classList.contains("lumina-native-shell") && !scroller.classList.contains("lumina-scroll-locked") && window.getComputedStyle(scroller).overflowY !== "hidden", "switching back to Dashboard left scrollFrameY locked");
             check(!subForm.classList.contains("lumina-settings-shell"), "stale settings shell class remained after switching to Dashboard");
-            // Dynamic zh-TW localization on native dashboard + tabs
+            // Dynamic & static zh-TW localization on native dashboard + tabs (without mangling series titles)
             document.documentElement.lang = "zh-TW";
             T.detectPages();
             check(document.querySelector(".mainSubTitle").textContent === "儀表板", "dashboard title did not localize to zh-TW");
             check(document.querySelector('.headerTabs button').textContent.trim() === "儀表板", "header tab did not localize to zh-TW");
+            check(detCard.querySelector(".secondary").textContent === "閒置待命 · 並行 4 執行緒", "detection status line did not localize: " + detCard.querySelector(".secondary").textContent);
+            check(subCard.querySelector(".secondary").textContent === "OpenAI Chat / gpt-4o-mini · 自動翻譯已開啟 · 自動 2 部", "subtitle status line did not localize: " + subCard.querySelector(".secondary").textContent);
+            check(idxCard.querySelector(".secondary").textContent === "已索引 120 項（劇集 10 / 單集 100 / 電影 10）· 45.2 KB · 未建置", "search index status line did not localize: " + idxCard.querySelector(".secondary").textContent);
+            check(overallProg.querySelector(".progressText").textContent === "10/12 集 (83%) · 片頭 10 / 片尾 10", "overall progress text did not localize");
+            check(activeCap.textContent === "正在處理（2 項）", "active caption count did not localize: " + activeCap.textContent);
+            check(activeList.querySelector(".listItemBodyText").textContent === "[字幕翻譯] 测试剧集 · S01E01", "active task title badge or series preservation failed: " + activeList.querySelector(".listItemBodyText").textContent);
+            check(activeList.querySelector(".secondary").textContent === "AI 翻譯第 4/8 批 · 批次 3/8 · 15/40 筆", "active task detail did not localize: " + activeList.querySelector(".secondary").textContent);
+            check(opFeedback.querySelector(".secondary").textContent === "媒體庫概覽已重新整理。", "refresh feedback did not localize: " + opFeedback.querySelector(".secondary").textContent);
+            check(document.querySelector('[data-id="LibraryCaption"]').textContent === "媒體庫概覽 · 更新於 12:34:56", "library updated caption did not localize");
+            check(document.querySelector('[data-id="LibraryProgressList"] .secondary').textContent === "10 部 · 已解析 100/100 集 · 片頭 98 / 片尾 95 · 字幕 100 · 已譯 42", "library stats did not localize");
+            check(document.querySelector('[data-id="SeriesCaption"]').textContent === "劇集進度（第 1/3 頁 · 共 30 部）", "paged series caption did not localize: " + document.querySelector('[data-id="SeriesCaption"]').textContent);
+            check(document.querySelector('[data-id="SeriesProgressList"] .listItemBodyText').textContent === "测试剧集", "series title must not be altered by zh-TW localization");
+            check(document.querySelector('[data-id="SeriesProgressList"] .secondary').textContent === "已解析 10/12 · 片頭 10 / 片尾 10 · 外掛字幕 12 · 已譯 0", "series metadata did not localize: " + document.querySelector('[data-id="SeriesProgressList"] .secondary').textContent);
             check(document.querySelector('[data-data1="OpenSeriesDetails:11"]').textContent.trim() === "單集詳情", "series detail button did not localize");
             check(document.querySelector('[data-data1="TranslateSeries:11"]').textContent.trim() === "翻譯全劇", "translate series button did not localize");
             check(document.querySelector('[data-data1="ToggleAutoSeries:11"]').textContent.trim() === "自動翻譯：開", "auto toggle did not localize");
+            // Bidirectional round-trip back to zh-CN
+            document.documentElement.lang = "zh-CN";
+            T.detectPages();
+            check(document.querySelector('[data-id="SeriesCaption"]').textContent === "剧集进度（第 1/3 页 · 共 30 部）", "paged series caption did not round-trip back to zh-CN");
+            check(document.querySelector('[data-id="SeriesProgressList"] .secondary').textContent === "已解析 10/12 · 片头 10 / 片尾 10 · 外挂字幕 12 · 已译 0", "series metadata did not round-trip back to zh-CN");
         });
         await step("native logs stays visible with wide polish, 4-column filters, native scroll, and localization", async () => {
             reset();
             document.body.innerHTML = `<div class="page"><div class="scrollFrameY" style="overflow-y:auto"><div class="scrollSlider"><div class="tabContent">
               <h2 class="mainSubTitle">处理日志</h2><p class="editorDescription">查看探测、翻译与搜索的执行记录。</p>
               <form class="genericEditForm"><div class="genericEditContainer">
-                <div class="fldContainer statusItem" data-id="LogSummaryStatus"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">处理日志</div><div class="listItemBodyText secondary">暂无记录</div></div></div></div>
+                <div class="fldContainer statusItem" data-id="LogSummaryStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">处理日志</div><div class="listItemBodyText secondary">共 45 条 · 第 1/3 页 · 每页 15 条</div></div></div></div></div>
                 <div class="selectContainer"><label>模块</label><select data-id="SelectedCategory"><option value="ALL">全部模块</option><option value="Subtitle">字幕翻译</option></select></div>
                 <div class="selectContainer"><label>结果</label><select data-id="SelectedResult"><option value="ALL">全部结果</option><option value="Failed">失败</option></select></div>
                 <div class="inputContainer"><label>关键词</label><input type="text" data-id="SearchKeyword"></div>
@@ -224,7 +287,9 @@ function browserSuite() {
                   <button type="button" data-data1="RefreshLogs"><span class="emby-button-foreground">刷新</span></button>
                   <button type="button" data-data1="ClearLogs"><span class="emby-button-foreground">清空日志</span></button>
                 </div>
-                <div class="fldContainer" data-id="LogItemsList"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">测试剧集</div></div><span class="itemTag">失败</span></div></div></div>
+                <div class="fldContainer" data-id="LogItemsList"><div class="paperList">
+                  <div class="listItem"><div class="listItemBody"><div class="listItemBodyText">测试剧集</div><div class="listItemBodyText secondary">2026-12-15 10:00:00 · 耗时 12.3s — ok</div></div><span class="itemTag">字幕翻译 · 成功</span></div>
+                </div></div>
               </div></form>
             </div></div></div></div>`;
             T.detectPages();
@@ -233,12 +298,19 @@ function browserSuite() {
             check(window.getComputedStyle(form).display !== "none" && form.classList.contains("lumina-native-shell"), "native logs form was hidden or unpolished");
             check(window.getComputedStyle(form).maxWidth === "1240px", "logs max-width should be 1240px");
             check(!document.querySelector(".scrollFrameY").classList.contains("lumina-scroll-locked"), "logs should keep native scrolling");
+            // Status summary row must not double-pad
+            const logSummaryItemCs = window.getComputedStyle(document.querySelector('[data-id="LogSummaryStatus"] .paperList .listItem'));
+            check(logSummaryItemCs.paddingTop === "0px" && logSummaryItemCs.paddingLeft === "0px", "LogSummaryStatus inner .listItem double-padded: " + logSummaryItemCs.padding);
             // 4 consecutive filter fields -> 4-column bar (span 3 each)
             check(document.querySelector('[data-id="SelectedCategory"]').closest(".selectContainer").classList.contains("lumina-col-3"), "category filter not in 4-col bar");
             check(document.querySelector('[data-id="SelectedPageSize"]').closest(".selectContainer").classList.contains("lumina-col-3"), "page size filter not in 4-col bar");
             document.documentElement.lang = "zh-TW";
             T.detectPages();
             check(document.querySelector(".mainSubTitle").textContent === "處理記錄", "logs title did not localize");
+            check(document.querySelector('[data-id="LogSummaryStatus"] .secondary').textContent === "共 45 筆 · 第 1/3 頁 · 每頁 15 筆", "logs summary count did not localize: " + document.querySelector('[data-id="LogSummaryStatus"] .secondary').textContent);
+            check(document.querySelector('[data-id="LogItemsList"] .listItemBodyText').textContent === "测试剧集", "log item series name must not be modified");
+            check(document.querySelector('[data-id="LogItemsList"] .secondary').textContent === "2026-12-15 10:00:00 · 耗時 12.3s — ok", "log item duration did not localize");
+            check(document.querySelector('[data-id="LogItemsList"] .itemTag').textContent === "字幕翻譯 · 成功", "log item composite tag did not localize: " + document.querySelector('[data-id="LogItemsList"] .itemTag').textContent);
             check(document.querySelector('[data-id="SelectedCategory"] option[value="ALL"]').textContent === "全部模組", "logs select option did not localize");
             check(document.querySelector('[data-id="SelectedPageSize"] option[value="15"]').textContent === "15 筆/頁", "logs page size option did not localize");
             check(document.querySelector('[data-data1="ClearLogs"]').textContent.trim() === "清空記錄", "clear logs button did not localize");
@@ -249,7 +321,7 @@ function browserSuite() {
               <div class="page"><div class="scrollFrameY" style="overflow-y:auto"><div class="scrollSlider">
                 <h2 class="mainSubTitle">AI 字幕翻译助手</h2><p class="editorDescription">搜索您有权限访问的剧集、单集或电影，在原生客户端中直接提交 AI 字幕翻译。</p>
                 <form class="genericEditForm"><div class="genericEditContainer">
-                  <div class="fldContainer statusItem" data-id="StatusCard"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">运行状态</div><div class="listItemBodyText secondary">就绪 · 输入关键词搜索剧集/电影，或从下方列表直接选择。</div></div></div></div>
+                  <div class="fldContainer statusItem" data-id="StatusCard"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">运行状态</div><div class="listItemBodyText secondary">就绪 · 输入关键词搜索剧集/电影，或从下方列表直接选择。</div></div></div></div></div>
                   <div class="captionItem">查找剧集与电影</div>
                   <div class="inputContainer"><label>搜索关键词</label><input type="text" data-id="SearchKeyword"></div>
                   <div class="buttonGroup">
@@ -257,15 +329,29 @@ function browserSuite() {
                     <button type="button" data-data1="UserSubClear"><span class="emby-button-foreground">清空</span></button>
                     <button type="button" data-data1="UserSubRefresh"><span class="emby-button-foreground">刷新</span></button>
                   </div>
+                  <div class="captionItem" data-id="ResultsCaption">最近可访问的媒体（共 2 项）</div>
                   <div class="fldContainer" data-id="MediaResultsList"><div class="paperList">
-                    <div class="listItem"><div class="listItemBody"><div class="listItemBodyText">剧集 A</div></div><button type="button" data-data1="OpenUserSeries:11"><span class="emby-button-foreground">选择单集</span></button></div>
-                    <div class="listItem"><div class="listItemBody"><div class="listItemBodyText">电影 B</div></div><button type="button" data-data1="OpenUserEpisodeTranslate:22"><span class="emby-button-foreground">翻译字幕</span></button></div>
+                    <div class="listItem"><div class="listItemBody"><div class="listItemBodyText">剧集 A</div><div class="listItemBodyText secondary">日剧库 · 文本字幕 12 · 已译 4 · 点击「选择单集」</div></div><button type="button" data-data1="UserSubOpenSeries:11"><span class="emby-button-foreground">选择单集</span></button></div>
+                    <div class="listItem"><div class="listItemBody"><div class="listItemBodyText">电影 B</div><div class="listItemBodyText secondary">电影库 · 文本字幕 2 · 已译 0</div></div><button type="button" data-data1="UserSubOpenEpisode:22"><span class="emby-button-foreground">翻译字幕</span></button></div>
                   </div></div>
                 </div></form>
               </div></div></div>
-              <div class="dialog" style="display:block"><form class="genericEditForm">
+              <div class="dialog" id="series-dlg" style="display:block"><form class="genericEditForm">
                 <h2 class="mainSubTitle">剧集单集详情</h2>
+                <div class="fldContainer statusItem" data-id="FeedbackStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">操作结果</div><div class="listItemBodyText secondary">已刷新单集列表。</div></div></div></div></div>
+                <div class="fldContainer statusItem" data-id="AdminFeedbackStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">操作结果</div><div class="listItemBodyText secondary">仅管理员可执行该操作。</div></div></div></div></div>
                 <button type="button" data-data1="TranslateSeriesFromDialog"><span class="emby-button-foreground">翻译全剧</span></button>
+                <div class="captionItem" data-id="EpisodesCaption">单集列表（共 12 集）</div>
+                <div class="fldContainer" data-id="EpisodesList"><div class="paperList">
+                  <div class="listItem"><div class="listItemBody"><div class="listItemBodyText">S01E01 第一集</div><div class="listItemBodyText secondary">片头 01:12-02:42 | 片尾 22:30 · 外挂 2 / 内嵌 1 · 已译 0</div></div><span class="itemTag">翻译中 45%</span></div>
+                </div></div>
+              </form></div>
+              <div class="formDialog" id="episode-dlg" style="display:block"><form class="genericEditForm">
+                <h3 class="formDialogHeaderTitle">翻译字幕 · S01E01</h3>
+                <div class="fldContainer statusItem" data-id="ItemSummaryStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">媒体信息</div><div class="listItemBodyText secondary">未发现可翻译的外挂或内嵌文本字幕（已自动跳过图片字幕）</div></div></div></div></div>
+                <div class="selectContainer"><label>筛选源字幕语言</label><select data-id="SelectedSourceLanguage"><option value="ALL">全部源语言（共 3 条）</option><option value="ja">日语 (ja)（2 条）</option></select></div>
+                <div class="selectContainer"><label>源字幕轨道</label><select data-id="TrackOptionsPreview"><option value="1">[外挂] 日语 (ja) · SRT · episode.ja.srt</option><option value="2">[内嵌 #3] 英语 (en) · ASS · English</option></select></div>
+                <span class="itemTag">外挂</span>
               </form></div>`;
             T.detectPages();
             const form = document.querySelector(".page form");
@@ -274,15 +360,38 @@ function browserSuite() {
             check(!document.getElementById("lumina-subtitle-active"), "admin subtitle live progress leaked onto user subtitle page");
             const searchWrap = document.querySelector('[data-id="SearchKeyword"]').closest(".inputContainer");
             check(!searchWrap.classList.contains("lumina-col-6") && !searchWrap.classList.contains("lumina-col-4"), "standalone search input should span full width");
-            const dlgForm = document.querySelector(".dialog form");
-            check(!dlgForm.classList.contains("lumina-native-shell") && !dlgForm.classList.contains("lumina-settings-shell"), "native dialog form must not be hijacked by page shell");
+            const seriesDlg = document.getElementById("series-dlg");
+            const episodeDlg = document.getElementById("episode-dlg");
+            check(!seriesDlg.querySelector("form").classList.contains("lumina-native-shell") && !seriesDlg.querySelector("form").classList.contains("lumina-settings-shell"), "series dialog form must not be hijacked by page shell");
+            check(!episodeDlg.querySelector("form").classList.contains("lumina-native-shell") && !episodeDlg.querySelector("form").classList.contains("lumina-settings-shell"), "episode dialog form must not be hijacked by page shell");
+            // Verify [data-id="SelectedSourceLanguage"] triggers EpisodeTranslateDialogView CSS polish on its own
+            check(window.getComputedStyle(episodeDlg).fontVariantNumeric === "tabular-nums", "episode dialog CSS :has([data-id=\"SelectedSourceLanguage\"]) did not match");
+            check(window.getComputedStyle(episodeDlg.querySelector(".itemTag")).borderRadius === "999px", "episode dialog .itemTag CSS rule did not apply");
             document.documentElement.lang = "zh-TW";
             T.detectPages();
             check(document.querySelector(".navMenuOptionText").textContent === "字幕翻譯助手", "user menu item did not localize");
             check(document.querySelector(".page .mainSubTitle").textContent === "AI 字幕翻譯助手", "user subtitle heading did not localize");
-            check(document.querySelector('[data-data1="OpenUserSeries:11"]').textContent.trim() === "選擇單集", "series button did not localize");
-            check(document.querySelector(".dialog .mainSubTitle").textContent === "劇集單集詳情", "native dialog title did not localize");
-            check(document.querySelector('[data-data1="TranslateSeriesFromDialog"]').textContent.trim() === "翻譯全劇", "native dialog button did not localize");
+            check(document.querySelector('[data-id="ResultsCaption"]').textContent === "最近可存取的媒體（共 2 項）", "user results caption did not localize");
+            check(document.querySelector('[data-id="MediaResultsList"] .secondary').textContent === "日剧库 · 文字字幕 12 · 已譯 4 · 點擊「選擇單集」", "user series stats did not localize or altered library name");
+            check(document.querySelector('[data-data1="UserSubOpenSeries:11"]').textContent.trim() === "選擇單集", "series button (UserSubOpenSeries) did not localize");
+            check(document.querySelector('[data-data1="UserSubOpenEpisode:22"]').textContent.trim() === "翻譯字幕", "episode button (UserSubOpenEpisode) did not localize");
+            // SeriesEpisodesDialogView static & dynamic zh-TW localization
+            check(seriesDlg.querySelector(".mainSubTitle").textContent === "劇集單集詳情", "native series dialog title did not localize");
+            check(seriesDlg.querySelector('[data-id="FeedbackStatus"] .secondary').textContent === "已重新整理單集清單。", "seriesDlg.refreshed did not localize");
+            check(seriesDlg.querySelector('[data-id="AdminFeedbackStatus"] .secondary').textContent === "僅管理員可執行該操作。", "seriesDlg.adminOnly did not localize");
+            check(seriesDlg.querySelector('[data-data1="TranslateSeriesFromDialog"]').textContent.trim() === "翻譯全劇", "native series dialog button did not localize");
+            check(seriesDlg.querySelector('[data-id="EpisodesCaption"]').textContent === "單集清單（共 12 集）", "series dialog episodes caption did not localize");
+            check(seriesDlg.querySelector('[data-id="EpisodesList"] .listItemBodyText').textContent === "S01E01 第一集", "episode title must not be modified");
+            check(seriesDlg.querySelector('[data-id="EpisodesList"] .secondary').textContent === "片頭 01:12-02:42 | 片尾 22:30 · 外掛 2 / 內嵌 1 · 已譯 0", "episode marker/sub metadata did not localize: " + seriesDlg.querySelector('[data-id="EpisodesList"] .secondary').textContent);
+            check(seriesDlg.querySelector('[data-id="EpisodesList"] .itemTag').textContent === "翻譯中 45%", "episode translating tag did not localize");
+            // EpisodeTranslateDialogView detection via [data-id="SelectedSourceLanguage"] & zh-TW localization
+            check(episodeDlg.querySelector(".formDialogHeaderTitle").textContent === "翻譯字幕 · S01E01", "episode dialog title did not localize");
+            check(episodeDlg.querySelector('[data-id="ItemSummaryStatus"] .secondary').textContent === "未發現可翻譯的外掛或內嵌文字字幕（已自動略過圖片字幕）", "epDlg.itemSummaryNoTracks did not localize");
+            check(episodeDlg.querySelector('[data-id="SelectedSourceLanguage"] option[value="ALL"]').textContent === "全部來源語言（共 3 條）", "episode dialog all source lang option did not localize");
+            check(episodeDlg.querySelector('[data-id="SelectedSourceLanguage"] option[value="ja"]').textContent === "日語 (ja)（2 條）", "episode dialog source lang option did not localize");
+            check(episodeDlg.querySelector('[data-id="TrackOptionsPreview"] option[value="1"]').textContent === "[外掛] 日語 (ja) · SRT · episode.ja.srt", "external track option did not localize");
+            check(episodeDlg.querySelector('[data-id="TrackOptionsPreview"] option[value="2"]').textContent === "[內嵌 #3] 英語 (en) · ASS · English", "embedded track option did not localize");
+            check(episodeDlg.querySelector(".itemTag").textContent === "外掛", "episode dialog tag did not localize");
         });
         await step("native wide select focus is preserved and unrelated pages have zero layout leakage", async () => {
             reset();

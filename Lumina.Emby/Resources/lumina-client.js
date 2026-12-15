@@ -127,6 +127,7 @@
     // Exact bidirectional dictionary for Emby GenericUI tabs, pages, dialogs & settings forms
     const GENERIC_PAIRS = [
         // Tabs & Menu Entries
+        ["中文搜索增强、片头片尾探测与 AI 字幕翻译。", "中文搜尋增強、片頭片尾偵測與 AI 字幕翻譯。"],
         ["仪表盘", "儀表板"],
         ["字幕翻译", "字幕翻譯"],
         ["处理日志", "處理記錄"],
@@ -134,6 +135,8 @@
         ["片头片尾", "片頭片尾"],
         ["字幕翻译助手", "字幕翻譯助手"],
         ["AI 字幕翻译助手", "AI 字幕翻譯助手"],
+        ["AI 字幕自动翻译", "AI 字幕自動翻譯"],
+        ["重建中文搜索索引", "重建中文搜尋索引"],
         ["查看探测、翻译与搜索状态。", "檢視偵測、翻譯與搜尋狀態。"],
         ["配置大模型接口与字幕翻译规则。", "設定大模型介面與字幕翻譯規則。"],
         ["查看探测、翻译与搜索的执行记录。", "檢視偵測、翻譯與搜尋的執行記錄。"],
@@ -175,6 +178,8 @@
         ["自动翻译：关", "自動翻譯：關"],
         ["未启用", "未啟用"],
         ["未构建", "未建置"],
+        ["自动翻译已开", "自動翻譯已開啟"],
+        ["手动模式", "手動模式"],
         ["正在加载媒体库概览...", "正在載入媒體庫概覽..."],
         ["正在后台统计剧集、片头片尾与字幕数据，完成后将自动刷新。", "正在背景統計劇集、片頭片尾與字幕資料，完成後將自動重新整理。"],
         ["正在加载剧集列表...", "正在載入劇集清單..."],
@@ -183,6 +188,28 @@
         ["当前未检测到包含剧集的媒体库，请点击刷新重试。", "目前未偵測到包含劇集的媒體庫，請點擊重新整理重試。"],
         ["未找到匹配的剧集", "未找到符合的劇集"],
         ["请尝试切换媒体库或清空搜索关键词。", "請嘗試切換媒體庫或清空搜尋關鍵字。"],
+        ["未找到该剧集的单集信息。", "未找到該劇集的單集資訊。"],
+        ["已触发媒体库概览后台刷新，完成后将自动更新。", "已觸發媒體庫概覽背景重新整理，完成後將自動更新。"],
+        ["媒体库概览正在后台刷新中，请稍候。", "媒體庫概覽正在背景重新整理中，請稍候。"],
+        ["媒体库概览已刷新。", "媒體庫概覽已重新整理。"],
+        ["中文搜索索引正在重建中。", "中文搜尋索引正在重建中。"],
+        ["操作已完成，已刷新仪表盘数据。", "操作已完成，已重新整理儀表板資料。"],
+        ["媒体库已就绪", "媒體庫已就緒"],
+        ["Web 端会自动加载实时仪表盘。", "Web 端會自動載入即時儀表板。"],
+        ["剧集进度已就绪", "劇集進度已就緒"],
+        ["点击刷新可载入最新状态。", "點擊重新整理可載入最新狀態。"],
+        ["正在分析音频指纹...", "正在分析音訊指紋..."],
+        ["默认媒体库", "預設媒體庫"],
+        ["未知剧集", "未知劇集"],
+        ["片头", "片頭"],
+        ["已解析（无片头片尾）", "已解析（無片頭片尾）"],
+        ["空闲待命", "閒置待命"],
+        ["处理中", "處理中"],
+        ["排队等待翻译...", "排隊等待翻譯..."],
+        ["自动翻译排队中...", "自動翻譯排隊中..."],
+        ["扫描外挂与内嵌文本字幕...", "掃描外掛與內嵌文字字幕..."],
+        ["调用 Exa 搜索剧集背景与专有名词...", "呼叫 Exa 搜尋劇集背景與專有名詞..."],
+        ["刷新 Emby 媒体流信息以载入新字幕...", "重新整理 Emby 媒體串流資訊以載入新字幕..."],
         ["无文本字幕", "無文字字幕"],
         ["排队中", "排隊中"],
 
@@ -237,15 +264,21 @@
         ["剧集单集详情", "劇集單集詳情"],
         ["查看片头片尾标记、文本字幕轨道，并直接触发单集或全剧字幕翻译。", "檢視片頭片尾標記、文字字幕軌道，並直接觸發單集或全劇字幕翻譯。"],
         ["剧集概览", "劇集概覽"],
+        ["已开启", "已開啟"],
+        ["未开启", "未開啟"],
         ["开启自动翻译", "開啟自動翻譯"],
         ["关闭自动翻译", "關閉自動翻譯"],
         ["单集列表", "單集清單"],
         ["无可用文本字幕", "無可用文字字幕"],
         ["暂无单集", "暫無單集"],
         ["未在该剧集中找到可访问的单集。", "未在該劇集中找到可存取的單集。"],
+        ["仅管理员可执行该操作。", "僅管理員可執行該操作。"],
+        ["已刷新单集列表。", "已重新整理單集清單。"],
+        ["该剧集暂无可翻译的文本字幕。", "該劇集暫無可翻譯的文字字幕。"],
         ["无字幕", "無字幕"],
         ["选择要翻译的外挂或内嵌文本字幕轨道，并设置目标语言与输出样式。", "選擇要翻譯的外掛或內嵌文字字幕軌道，並設定目標語言與輸出樣式。"],
         ["媒体信息", "媒體資訊"],
+        ["未发现可翻译的外挂或内嵌文本字幕（已自动跳过图片字幕）", "未發現可翻譯的外掛或內嵌文字字幕（已自動略過圖片字幕）"],
         ["正在进行的任务", "正在進行的工作"],
         ["已有译文字幕", "已有譯文字幕"],
         ["筛选源字幕语言", "篩選來源字幕語言"],
@@ -257,6 +290,8 @@
         ["翻译前检索剧集人物与专有名词，提升译名准确度。", "翻譯前檢索劇集人物與專有名詞，提升譯名準確度。"],
         ["覆盖已有译文字幕", "覆蓋已有譯文字幕"],
         ["关闭时若同目标译文已存在将自动跳过。", "關閉時若同目標譯文已存在將自動略過。"],
+        ["未找到可翻译的文本字幕轨道，请确认该媒体包含外挂或内嵌文本字幕。", "未找到可翻譯的文字字幕軌道，請確認該媒體包含外掛或內嵌文字字幕。"],
+        ["所选字幕轨道已不可用，请重新选择。", "所選字幕軌道已不可用，請重新選擇。"],
 
         // Subtitle Settings
         ["启用字幕翻译", "啟用字幕翻譯"],
@@ -333,6 +368,20 @@
         ["自动选择外挂或内嵌字幕", "自動選擇外掛或內嵌字幕"],
         ["开始翻译", "開始翻譯"],
         ["运行状态", "執行狀態"],
+        ["配置已保存", "設定已儲存"],
+        ["已启动自动翻译扫描", "已啟動自動翻譯掃描"],
+        ["字幕翻译服务未就绪", "字幕翻譯服務未就緒"],
+        ["未找到可翻译的文本字幕", "未找到可翻譯的文字字幕"],
+        ["请先选择剧集或单集", "請先選擇劇集或單集"],
+        ["管理员", "管理員"],
+        ["日志已清空", "記錄已清空"],
+        ["搜索服务未就绪", "搜尋服務未就緒"],
+        ["已开始重建索引", "已開始重建索引"],
+        ["探测引擎未就绪", "偵測引擎未就緒"],
+        ["已开始片头片尾探测", "已開始片頭片尾偵測"],
+        ["已请求停止探测", "已請求停止偵測"],
+        ["字幕服务未就绪", "字幕服務未就緒"],
+        ["当前用户没有字幕翻译权限，请联系管理员授权。", "目前使用者沒有字幕翻譯權限，請聯絡管理員授權。"],
 
         // Search Settings
         ["启用中文搜索", "啟用中文搜尋"],
@@ -418,6 +467,93 @@
         CN_TO_TW.set(cn, tw);
         TW_TO_CN.set(tw, cn);
     });
+
+    // Language display labels used inside dynamic <option> strings (source-language filter & track picker)
+    const LANG_LABEL_PAIRS = [
+        ["简体中文", "簡體中文"],
+        ["繁体中文", "繁體中文"],
+        ["西班牙语", "西班牙語"],
+        ["日语", "日語"],
+        ["英语", "英語"],
+        ["韩语", "韓語"],
+        ["韩文", "韓文"],
+        ["法语", "法語"],
+        ["德语", "德語"],
+        ["俄语", "俄語"]
+    ];
+
+    // Bidirectional dynamic rules for parameterized server-emitted captions, headings, feedback & options
+    // Format: [cnRegex, cnToTwReplacement, twRegex, twToCnReplacement]
+    const DYNAMIC_WHOLE_RULES = [
+        [/^正在处理（(\d+) 项）$/, "正在處理（$1 項）", /^正在處理（(\d+) 項）$/, "正在处理（$1 项）"],
+        [/^媒体库概览 · 更新于 (.+)$/, "媒體庫概覽 · 更新於 $1", /^媒體庫概覽 · 更新於 (.+)$/, "媒体库概览 · 更新于 $1"],
+        [/^剧集进度（第 (\d+\/\d+) 页 · 共 (\d+) 部）$/, "劇集進度（第 $1 頁 · 共 $2 部）", /^劇集進度（第 (\d+\/\d+) 頁 · 共 (\d+) 部）$/, "剧集进度（第 $1 页 · 共 $2 部）"],
+        [/^单集列表（第 (\d+\/\d+) 页 · 共 (\d+) 集）$/, "單集清單（第 $1 頁 · 共 $2 集）", /^單集清單（第 (\d+\/\d+) 頁 · 共 (\d+) 集）$/, "单集列表（第 $1 页 · 共 $2 集）"],
+        [/^单集列表（共 (\d+) 集）$/, "單集清單（共 $1 集）", /^單集清單（共 (\d+) 集）$/, "单集列表（共 $1 集）"],
+        [/^最近可访问的媒体（共 (\d+) 项）$/, "最近可存取的媒體（共 $1 項）", /^最近可存取的媒體（共 (\d+) 項）$/, "最近可访问的媒体（共 $1 项）"],
+        [/^搜索「(.*)」结果（共 (\d+) 项）$/, "搜尋「$1」結果（共 $2 項）", /^搜尋「(.*)」結果（共 (\d+) 項）$/, "搜索「$1」结果（共 $2 项）"],
+        [/^(.+) · 单集详情$/, "$1 · 單集詳情", /^(.+) · 單集詳情$/, "$1 · 单集详情"],
+        [/^翻译字幕 · (.+)$/, "翻譯字幕 · $1", /^翻譯字幕 · (.+)$/, "翻译字幕 · $1"],
+        [/^后台正在翻译 (\d+) 项（运行 (\d+) \/ 排队 (\d+) · 进度 (\d+)%）$/, "背景正在翻譯 $1 項（執行 $2 / 排隊 $3 · 進度 $4%）", /^背景正在翻譯 (\d+) 項（執行 (\d+) \/ 排隊 (\d+) · 進度 (\d+)%）$/, "后台正在翻译 $1 项（运行 $2 / 排队 $3 · 进度 $4%）"],
+        [/^已为「(.+)」开启自动字幕翻译$/, "已為「$1」開啟自動字幕翻譯", /^已為「(.+)」開啟自動字幕翻譯$/, "已为「$1」开启自动字幕翻译"],
+        [/^已为「(.+)」关闭自动字幕翻译$/, "已為「$1」關閉自動字幕翻譯", /^已為「(.+)」關閉自動字幕翻譯$/, "已为「$1」关闭自动字幕翻译"],
+        [/^已展开「(.+)」单集详情。$/, "已展開「$1」單集詳情。", /^已展開「(.+)」單集詳情。$/, "已展开「$1」单集详情。"],
+        [/^已为「(.+)」开启自动翻译。$/, "已為「$1」開啟自動翻譯。", /^已為「(.+)」開啟自動翻譯。$/, "已为「$1」开启自动翻译。"],
+        [/^已为「(.+)」关闭自动翻译。$/, "已為「$1」關閉自動翻譯。", /^已為「(.+)」關閉自動翻譯。$/, "已为「$1」关闭自动翻译。"],
+        [/^已转入后台翻译：(.+)$/, "已轉入背景翻譯：$1", /^已轉入背景翻譯：(.+)$/, "已转入后台翻译：$1"],
+        [/^已加入 (\d+) 个后台翻译任务$/, "已加入 $1 個背景翻譯工作", /^已加入 (\d+) 個背景翻譯工作$/, "已加入 $1 个后台翻译任务"],
+        [/^已提交后台字幕翻译：(.+)$/, "已提交背景字幕翻譯：$1", /^已提交背景字幕翻譯：(.+)$/, "已提交后台字幕翻译：$1"],
+        [/^提交翻译任务失败：(.+)$/, "提交翻譯工作失敗：$1", /^提交翻譯工作失敗：(.+)$/, "提交翻译任务失败：$1"],
+        [/^未找到指定的剧集或影片（ID: (\d+)）。$/, "未找到指定的劇集或影片（ID: $1）。", /^未找到指定的劇集或影片（ID: (\d+)）。$/, "未找到指定的剧集或影片（ID: $1）。"],
+        [/^共 (\d+) 条：(.+)$/, "共 $1 條：$2", /^共 (\d+) 條：(.+)$/, "共 $1 条：$2"],
+        [/^(\d+) 部\/页$/, "$1 部/頁", /^(\d+) 部\/頁$/, "$1 部/页"],
+        [/^(\d+) 条\/页$/, "$1 筆/頁", /^(\d+) 筆\/頁$/, "$1 条/页"],
+        [/^全部源语言（共 (\d+) 条）$/, "全部來源語言（共 $1 條）", /^全部來源語言（共 (\d+) 條）$/, "全部源语言（共 $1 条）"]
+    ];
+
+    // Bidirectional dynamic rules for ·-separated metadata segments, tags, status lines & progress lines
+    const DYNAMIC_SEGMENT_RULES = [
+        [/^共 (\d+) 条$/, "共 $1 筆", /^共 (\d+) 筆$/, "共 $1 条"],
+        [/^第 (\d+\/\d+) 页$/, "第 $1 頁", /^第 (\d+\/\d+) 頁$/, "第 $1 页"],
+        [/^每页 (\d+) 条$/, "每頁 $1 筆", /^每頁 (\d+) 筆$/, "每页 $1 条"],
+        [/^耗时 ([\d.]+s)( — .*)?$/, "耗時 $1$2", /^耗時 ([\d.]+s)( — .*)?$/, "耗时 $1$2"],
+        [/^片头 (\d+) \/ 片尾 (\d+)$/, "片頭 $1 / 片尾 $2", /^片頭 (\d+) \/ 片尾 (\d+)$/, "片头 $1 / 片尾 $2"],
+        [/^片头 ([\d:]+(?:-[\d:]+)?)( \| 片尾 [\d:]+)?$/, "片頭 $1$2", /^片頭 ([\d:]+(?:-[\d:]+)?)( \| 片尾 [\d:]+)?$/, "片头 $1$2"],
+        [/^剧集 (\d+\/\d+)$/, "劇集 $1", /^劇集 (\d+\/\d+)$/, "剧集 $1"],
+        [/^单集 (\d+\/\d+)$/, "單集 $1", /^單集 (\d+\/\d+)$/, "单集 $1"],
+        [/^字幕 (\d+)（外挂 (\d+)\/内嵌 (\d+)）$/, "字幕 $1（外掛 $2/內嵌 $3）", /^字幕 (\d+)（外掛 (\d+)\/內嵌 (\d+)）$/, "字幕 $1（外挂 $2/内嵌 $3）"],
+        [/^外挂字幕 (\d+)$/, "外掛字幕 $1", /^外掛字幕 (\d+)$/, "外挂字幕 $1"],
+        [/^内嵌字幕 (\d+)$/, "內嵌字幕 $1", /^內嵌字幕 (\d+)$/, "内嵌字幕 $1"],
+        [/^外挂 (\d+) \/ 内嵌 (\d+)$/, "外掛 $1 / 內嵌 $2", /^外掛 (\d+) \/ 內嵌 (\d+)$/, "外挂 $1 / 内嵌 $2"],
+        [/^外挂 (\d+)$/, "外掛 $1", /^外掛 (\d+)$/, "外挂 $1"],
+        [/^内嵌 (\d+)$/, "內嵌 $1", /^內嵌 (\d+)$/, "内嵌 $1"],
+        [/^文本字幕 (\d+)$/, "文字字幕 $1", /^文字字幕 (\d+)$/, "文本字幕 $1"],
+        [/^已译 (\d+\/\d+) 条$/, "已譯 $1 筆", /^已譯 (\d+\/\d+) 筆$/, "已译 $1 条"],
+        [/^已译 (\d+)$/, "已譯 $1", /^已譯 (\d+)$/, "已译 $1"],
+        [/^点击「选择单集」$/, "點擊「選擇單集」", /^點擊「選擇單集」$/, "点击「选择单集」"],
+        [/^自动翻译：已开启$/, "自動翻譯：已開啟", /^自動翻譯：已開啟$/, "自动翻译：已开启"],
+        [/^自动翻译：未开启$/, "自動翻譯：未開啟", /^自動翻譯：未開啟$/, "自动翻译：未开启"],
+        [/^并发 (\d+) 线程$/, "並行 $1 執行緒", /^並行 (\d+) 執行緒$/, "并发 $1 线程"],
+        [/^线程 (\d+\/\d+)$/, "執行緒 $1", /^執行緒 (\d+\/\d+)$/, "线程 $1"],
+        [/^进行中 (\d+)$/, "進行中 $1", /^進行中 (\d+)$/, "进行中 $1"],
+        [/^自动 (\d+) 部$/, "自動 $1 部", /^自動 (\d+) 部$/, "自动 $1 部"],
+        [/^运行 (\d+)$/, "執行 $1", /^執行 (\d+)$/, "运行 $1"],
+        [/^排队 (\d+)$/, "排隊 $1", /^排隊 (\d+)$/, "排队 $1"],
+        [/^失败 (\d+)$/, "失敗 $1", /^失敗 (\d+)$/, "失败 $1"],
+        [/^已索引 (\d+) 项（剧集 (\d+) \/ 单集 (\d+) \/ 电影 (\d+)）$/, "已索引 $1 項（劇集 $2 / 單集 $3 / 電影 $4）", /^已索引 (\d+) 項（劇集 (\d+) \/ 單集 (\d+) \/ 電影 (\d+)）$/, "已索引 $1 项（剧集 $2 / 单集 $3 / 电影 $4）"],
+        [/^已索引 (\d+) 项（剧集 (\d+) \/ 单集 (\d+)）$/, "已索引 $1 項（劇集 $2 / 單集 $3）", /^已索引 (\d+) 項（劇集 (\d+) \/ 單集 (\d+)）$/, "已索引 $1 项（剧集 $2 / 单集 $3）"],
+        [/^翻译中 (\d+)%$/, "翻譯中 $1%", /^翻譯中 (\d+)%$/, "翻译中 $1%"],
+        [/^多线程解析中（并发 (\d+) 线程）$/, "多執行緒解析中（並行 $1 執行緒）", /^多執行緒解析中（並行 (\d+) 執行緒）$/, "多线程解析中（并发 $1 线程）"],
+        [/^空闲待命（累计完成 (\d+)，失败 (\d+)）$/, "閒置待命（累計完成 $1，失敗 $2）", /^閒置待命（累計完成 (\d+)，失敗 (\d+)）$/, "空闲待命（累计完成 $1，失败 $2）"],
+        [/^后台翻译 (\d+)%：运行 (\d+) \/ 排队 (\d+)（累计完成 (\d+)，失败 (\d+)）$/, "背景翻譯 $1%：執行 $2 / 排隊 $3（累計完成 $4，失敗 $5）", /^背景翻譯 (\d+)%：執行 (\d+) \/ 排隊 (\d+)（累計完成 (\d+)，失敗 (\d+)）$/, "后台翻译 $1%：运行 $2 / 排队 $3（累计完成 $4，失败 $5）"],
+        [/^后台翻译 (\d+)%：运行 (\d+) 项（累计完成 (\d+)，失败 (\d+)）$/, "背景翻譯 $1%：執行 $2 項（累計完成 $3，失敗 $4）", /^背景翻譯 (\d+)%：執行 (\d+) 項（累計完成 (\d+)，失敗 (\d+)）$/, "后台翻译 $1%：运行 $2 项（累计完成 $3，失败 $4）"],
+        [/^准备 AI 翻译（(.+)，共 (\d+) 批 \/ (\d+) 条）(.*)$/, "準備 AI 翻譯（$1，共 $2 批 / $3 條）$4", /^準備 AI 翻譯（(.+)，共 (\d+) 批 \/ (\d+) 條）(.*)$/, "准备 AI 翻译（$1，共 $2 批 / $3 条）$4"],
+        [/^AI 翻译第 (\d+\/\d+) 批（已译 (\d+\/\d+) 条）(.*)$/, "AI 翻譯第 $1 批（已譯 $2 條）$3", /^AI 翻譯第 (\d+\/\d+) 批（已譯 (\d+\/\d+) 條）(.*)$/, "AI 翻译第 $1 批（已译 $2 条）$3"],
+        [/^AI 翻译第 (\d+\/\d+) 批(.*)$/, "AI 翻譯第 $1 批$2", /^AI 翻譯第 (\d+\/\d+) 批(.*)$/, "AI 翻译第 $1 批$2"],
+        [/^写入译文字幕(.*)$/, "寫入譯文字幕$1", /^寫入譯文字幕(.*)$/, "写入译文字幕$1"],
+        [/^(\d+\/\d+) 条(\s*\(\d+%)$/, "$1 條$2", /^(\d+\/\d+) 條(\s*\(\d+%)$/, "$1 条$2"],
+        [/^(\d+\/\d+) 条$/, "$1 筆", /^(\d+\/\d+) 筆$/, "$1 条"]
+    ];
 
     const TAB_LOCALIZE_NAMES = new Set([
         "仪表盘", "儀表板",
@@ -542,15 +678,147 @@
         return map.get(trimmed) || null;
     }
 
+    function applyRuleList(text, rules, targetLang) {
+        const toTw = targetLang === "zh-TW";
+        for (let i = 0; i < rules.length; i++) {
+            const rule = rules[i];
+            const re = toTw ? rule[0] : rule[2];
+            if (re.test(text)) {
+                return text.replace(re, toTw ? rule[1] : rule[3]);
+            }
+        }
+        return null;
+    }
+
+    function mapLanguageDisplayPrefix(text, targetLang) {
+        const toTw = targetLang === "zh-TW";
+        for (let i = 0; i < LANG_LABEL_PAIRS.length; i++) {
+            const from = toTw ? LANG_LABEL_PAIRS[i][0] : LANG_LABEL_PAIRS[i][1];
+            const to = toTw ? LANG_LABEL_PAIRS[i][1] : LANG_LABEL_PAIRS[i][0];
+            if (text.startsWith(from)) {
+                return to + text.slice(from.length);
+            }
+        }
+        return text;
+    }
+
+    function mapDynamicSegment(seg, targetLang) {
+        const exact = mapGenericText(seg, targetLang);
+        if (exact) return exact;
+
+        const ruled = applyRuleList(seg, DYNAMIC_SEGMENT_RULES, targetLang);
+        if (ruled) return ruled;
+
+        // Prefixed live-status segments (e.g., "翻译中：AI 翻译第 4/8 批 (49%)", "字幕翻译: ...", "片头片尾: ...")
+        const toTw = targetLang === "zh-TW";
+        const prefixPairs = [
+            ["翻译中：", "翻譯中："],
+            ["字幕翻译: ", "字幕翻譯: "],
+            ["片头片尾: ", "片頭片尾: "]
+        ];
+        for (let i = 0; i < prefixPairs.length; i++) {
+            const from = toTw ? prefixPairs[i][0] : prefixPairs[i][1];
+            const to = toTw ? prefixPairs[i][1] : prefixPairs[i][0];
+            if (seg.startsWith(from)) {
+                const rest = seg.slice(from.length);
+                const mappedRest = applyRuleList(rest, DYNAMIC_SEGMENT_RULES, targetLang) || mapGenericText(rest, targetLang) || rest;
+                return to + mappedRest;
+            }
+        }
+        return seg;
+    }
+
+    function mapDynamicGenericText(trimmed, targetLang, mode) {
+        if (!trimmed) return null;
+        const toTw = targetLang === "zh-TW";
+
+        if (mode === "primary-list") {
+            // Preserve user series/episode/movie titles; only localize known active-task category prefix badges
+            const m = trimmed.match(/^\[(片头片尾|字幕翻译|中文搜索|系统|片頭片尾|字幕翻譯|中文搜尋|系統)\]( .+)$/);
+            if (m) {
+                const mappedCat = mapGenericText(m[1], targetLang);
+                if (mappedCat && mappedCat !== m[1]) {
+                    return `[${mappedCat}]${m[2]}`;
+                }
+            }
+            return null;
+        }
+
+        const whole = applyRuleList(trimmed, DYNAMIC_WHOLE_RULES, targetLang);
+        if (whole && whole !== trimmed) return whole;
+
+        if (mode === "option") {
+            const langCntRe = toTw ? /^(.+?)（(\d+) 条）$/ : /^(.+?)（(\d+) 條）$/;
+            const lm = trimmed.match(langCntRe);
+            if (lm) {
+                const mappedLang = mapLanguageDisplayPrefix(lm[1], targetLang);
+                return `${mappedLang}（${lm[2]} ${toTw ? "條" : "条"}）`;
+            }
+
+            const trackRe = toTw
+                ? /^\[(外挂|内嵌)( #\d+)?\] ([^·]+)(.*)$/
+                : /^\[(外掛|內嵌)( #\d+)?\] ([^·]+)(.*)$/;
+            const tm = trimmed.match(trackRe);
+            if (tm) {
+                const origin = mapGenericText(tm[1], targetLang) || tm[1];
+                const langPart = mapLanguageDisplayPrefix(tm[3], targetLang);
+                return `[${origin}${tm[2] || ""}] ${langPart}${tm[4] || ""}`;
+            }
+
+            return null;
+        }
+
+        if (mode === "meta") {
+            const parts = trimmed.split(/(\s*·\s*)/);
+            let changed = false;
+            for (let i = 0; i < parts.length; i += 2) {
+                const seg = parts[i];
+                if (!seg) continue;
+                const mappedSeg = mapDynamicSegment(seg, targetLang);
+                if (mappedSeg !== seg) {
+                    parts[i] = mappedSeg;
+                    changed = true;
+                }
+            }
+            if (changed) return parts.join("");
+        }
+
+        return null;
+    }
+
+    function getLocalizationMode(el) {
+        if (!el || !el.matches) return "exact";
+        if (el.tagName === "OPTION") return "option";
+        if (el.matches(".mainSubTitle, .captionItem, .sectionTitle, .formDialogHeaderTitle, .dialogHeaderTitle, h2, h3")) {
+            return "heading";
+        }
+        if (
+            el.matches(".itemTag, .tagItem, .listItemTag, .statusText, .editorDescription, .fieldDescription, .listItemBodyText.secondary, .listItemBodyText-secondary, .progressText, .progressDescription") ||
+            !!el.closest('.lumina-native-status, .statusItem, [data-id*="Status"], [data-id="StatusCard"], .lumina-native-progress, .progressItem, [data-id*="Progress"]')
+        ) {
+            return "meta";
+        }
+        if (el.classList.contains("listItemBodyText")) {
+            return "primary-list";
+        }
+        return "exact";
+    }
+
     function localizeElementText(el, targetLang) {
         if (!el) return;
+        const mode = getLocalizationMode(el);
         for (let i = 0; i < el.childNodes.length; i++) {
             const node = el.childNodes[i];
             if (node.nodeType === 3) {
                 const raw = node.nodeValue || "";
-                const mapped = mapGenericText(raw, targetLang);
-                if (mapped && mapped !== raw.trim()) {
-                    node.nodeValue = raw.replace(raw.trim(), mapped);
+                const trimmed = raw.trim();
+                if (!trimmed) continue;
+                let mapped = mapGenericText(trimmed, targetLang);
+                if (!mapped && mode !== "exact") {
+                    mapped = mapDynamicGenericText(trimmed, targetLang, mode);
+                }
+                if (mapped && mapped !== trimmed) {
+                    node.nodeValue = raw.replace(trimmed, mapped);
                 } else if (targetLang === "zh-TW" && raw.indexOf(" (管理员)") >= 0) {
                     node.nodeValue = raw.replace(" (管理员)", " (管理員)");
                 } else if (targetLang === "zh-CN" && raw.indexOf(" (管理員)") >= 0) {
@@ -565,6 +833,8 @@
         const lang = currentLang;
         const selectors = [
             ".mainSubTitle",
+            ".formDialogHeaderTitle",
+            ".dialogHeaderTitle",
             ".editorDescription",
             ".fieldDescription",
             ".sectionTitle",
@@ -579,12 +849,15 @@
             ".inputLabel",
             ".selectLabel",
             ".statusText",
+            ".progressText",
+            ".progressDescription",
             ".itemTag",
             ".tagItem",
             ".listItemTag",
             "h2",
             "h3",
-            ".listItemBodyText"
+            ".listItemBodyText",
+            ".listItemBodyText-secondary"
         ];
         container.querySelectorAll(selectors.join(",")).forEach((el) => {
             if (el.closest("#lumina-subtitle-active")) return;
@@ -1257,28 +1530,6 @@
   }
 }
 
-/* Crisp Status Cards */
-.lumina-native-shell .lumina-native-status{
-  background:var(--lm-surface);
-  border:1px solid var(--lm-border);
-  border-radius:8px;
-  padding:10px 14px!important;
-  align-self:stretch!important;
-}
-.lumina-native-shell .lumina-native-status .paperList,
-.lumina-native-shell .lumina-native-status .genericList{
-  background:transparent!important;
-  border:none!important;
-  border-radius:0!important;
-  padding:0!important;
-}
-.lumina-native-shell .lumina-native-status .listItem{
-  padding:0!important;
-  min-height:0!important;
-  border-bottom:none!important;
-  background:transparent!important;
-}
-
 /* Crisp Section Captions & Compact Spacers */
 .lumina-native-shell .lumina-native-caption{
   margin-top:8px!important;
@@ -1372,6 +1623,33 @@
 .lumina-native-shell .genericList .listItem:hover{
   background:var(--lm-card-hover);
 }
+
+/* Crisp Status Cards (Higher specificity & after generic list rules so Emby StatusItem rows never double-pad) */
+.lumina-native-shell .lumina-native-status{
+  background:var(--lm-surface);
+  border:1px solid var(--lm-border);
+  border-radius:8px;
+  padding:10px 14px!important;
+  align-self:stretch!important;
+}
+.lumina-native-shell .lumina-native-status .paperList,
+.lumina-native-shell .lumina-native-status .genericList{
+  background:transparent!important;
+  border:none!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  padding:0!important;
+}
+.lumina-native-shell .lumina-native-status .listItem,
+.lumina-native-shell .lumina-native-status .paperList .listItem,
+.lumina-native-shell .lumina-native-status .genericList .listItem,
+.lumina-native-shell .lumina-native-status .paperList .listItem:hover,
+.lumina-native-shell .lumina-native-status .genericList .listItem:hover{
+  padding:0!important;
+  min-height:0!important;
+  border-bottom:none!important;
+  background:transparent!important;
+}
 .lumina-native-shell .listItem-content{
   display:flex!important;
   align-items:center!important;
@@ -1461,19 +1739,19 @@
 }
 
 /* Subtle Scoped Polish for Lumina Native Modal Dialogs (SeriesEpisodesDialogView & EpisodeTranslateDialogView) */
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]){
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]){
   font-family:var(--lm-font);
   font-variant-numeric:tabular-nums;
 }
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]) .listItem{
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]) .listItem{
   gap:8px 10px;
 }
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]) .listItemBodyText.secondary,
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]) .listItemBodyText-secondary{
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]) .listItemBodyText.secondary,
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]) .listItemBodyText-secondary{
   white-space:normal;
   line-height:1.45;
 }
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]) :where(.itemTag,.tagItem,.listItemTag){
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]) :where(.itemTag,.tagItem,.listItemTag){
   border-radius:999px;
   white-space:nowrap;
   flex-shrink:0;
@@ -3115,7 +3393,7 @@ ${translatedHtml}
         document.querySelectorAll(".dialog:not(.hide), .formDialog:not(.hide)").forEach((dlg) => {
             if (!isVisible(dlg)) return;
             const isLuminaDialog = !!dlg.querySelector(
-                '[data-data1="TranslateSeriesFromDialog"], [data-data1="RefreshSeriesDialog"], [data-data1="FilterEpisodeSubLang"], [data-id="SelectedTrackKey"]'
+                '[data-data1="TranslateSeriesFromDialog"], [data-data1="RefreshSeriesDialog"], [data-id="SelectedSourceLanguage"], [data-id="SelectedTrackKey"]'
             );
             if (isLuminaDialog) {
                 localizeGenericUiContainer(dlg);
