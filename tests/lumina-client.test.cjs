@@ -302,6 +302,57 @@ function browserSuite() {
                 "UpdateNoticeStatus must render as a full-width status banner without joining the 3-up row"
             );
 
+            // POLISH 4 guard: isBannerStatus also matches [data-property="UpdateNoticeStatus"] and [id$="UpdateNoticeStatus"] fallbacks (and same for OperationFeedbackStatus)
+            noticeCard.removeAttribute("data-id");
+            noticeCard.setAttribute("data-property", "UpdateNoticeStatus");
+            T.detectPages();
+            check(
+                detCard.classList.contains("lumina-col-4") &&
+                subCard.classList.contains("lumina-col-4") &&
+                idxCard.classList.contains("lumina-col-4") &&
+                !noticeCard.classList.contains("lumina-col-4") &&
+                !noticeCard.classList.contains("lumina-col-6"),
+                "data-property=\"UpdateNoticeStatus\" fallback failed to keep 3-up cards and full-width banner"
+            );
+            noticeCard.removeAttribute("data-property");
+            noticeCard.id = "fld_UpdateNoticeStatus";
+            T.detectPages();
+            check(
+                detCard.classList.contains("lumina-col-4") &&
+                subCard.classList.contains("lumina-col-4") &&
+                idxCard.classList.contains("lumina-col-4") &&
+                !noticeCard.classList.contains("lumina-col-4") &&
+                !noticeCard.classList.contains("lumina-col-6"),
+                "id$=\"UpdateNoticeStatus\" fallback failed to keep 3-up cards and full-width banner"
+            );
+            noticeCard.removeAttribute("id");
+            noticeCard.setAttribute("data-id", "UpdateNoticeStatus");
+
+            const opFbCard = document.querySelector('[data-id="OperationFeedbackStatus"]');
+            opFbCard.classList.remove("hide");
+            opFbCard.removeAttribute("data-id");
+            opFbCard.setAttribute("data-property", "OperationFeedbackStatus");
+            T.detectPages();
+            check(
+                opFbCard.classList.contains("lumina-native-status") &&
+                !opFbCard.classList.contains("lumina-col-4") &&
+                !opFbCard.classList.contains("lumina-col-6"),
+                "data-property=\"OperationFeedbackStatus\" fallback failed to keep full-width banner"
+            );
+            opFbCard.removeAttribute("data-property");
+            opFbCard.id = "fld_OperationFeedbackStatus";
+            T.detectPages();
+            check(
+                opFbCard.classList.contains("lumina-native-status") &&
+                !opFbCard.classList.contains("lumina-col-4") &&
+                !opFbCard.classList.contains("lumina-col-6"),
+                "id$=\"OperationFeedbackStatus\" fallback failed to keep full-width banner"
+            );
+            opFbCard.removeAttribute("id");
+            opFbCard.setAttribute("data-id", "OperationFeedbackStatus");
+            opFbCard.classList.add("hide");
+            T.detectPages();
+
             // Check 0px inner .listItem padding on both UpdateNoticeStatus and bottom PluginVersionStatus in light & dark themes
             const checkZeroInnerPadding = (el, name, theme) => {
                 check(el.classList.contains("lumina-native-status"), `${theme}: ${name} missing lumina-native-status`);

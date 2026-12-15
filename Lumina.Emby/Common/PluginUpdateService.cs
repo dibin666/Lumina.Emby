@@ -296,9 +296,15 @@ namespace Lumina.Emby.Common
                 return Task.FromResult(GetSnapshot());
             }
 
+            TaskCompletionSource<PluginUpdateSnapshot> ownerTcs = null;
             Task<PluginUpdateSnapshot> taskToAwait;
             lock (_stateLock)
             {
+                if (_disposed)
+                {
+                    return Task.FromResult(CloneSnapshotLocked());
+                }
+
                 if (_activeInstallTask != null && !_activeInstallTask.IsCompleted)
                 {
                     return Task.FromResult(CloneSnapshotLocked());
@@ -310,12 +316,15 @@ namespace Lumina.Emby.Common
                 }
                 else
                 {
-                    taskToAwait = RunCheckWithLockAsync(manual, allowAutoInstall, cancellationToken);
-                    if (!taskToAwait.IsCompleted)
-                    {
-                        _activeCheckTask = taskToAwait;
-                    }
+                    ownerTcs = new TaskCompletionSource<PluginUpdateSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _activeCheckTask = ownerTcs.Task;
+                    taskToAwait = ownerTcs.Task;
                 }
+            }
+
+            if (ownerTcs != null)
+            {
+                _ = ExecuteActiveCheckAsync(ownerTcs, manual, allowAutoInstall, cancellationToken);
             }
 
             return AwaitWithCancellationAsync(taskToAwait, cancellationToken);
@@ -328,24 +337,101 @@ namespace Lumina.Emby.Common
                 return Task.FromResult(GetSnapshot());
             }
 
+            TaskCompletionSource<PluginUpdateSnapshot> ownerTcs = null;
             Task<PluginUpdateSnapshot> taskToAwait;
             lock (_stateLock)
             {
+                if (_disposed)
+                {
+                    return Task.FromResult(CloneSnapshotLocked());
+                }
+
                 if (_activeInstallTask != null && !_activeInstallTask.IsCompleted)
                 {
                     taskToAwait = _activeInstallTask;
                 }
                 else
                 {
-                    taskToAwait = RunInstallWithLockAsync(cancellationToken);
-                    if (!taskToAwait.IsCompleted)
-                    {
-                        _activeInstallTask = taskToAwait;
-                    }
+                    ownerTcs = new TaskCompletionSource<PluginUpdateSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _activeInstallTask = ownerTcs.Task;
+                    taskToAwait = ownerTcs.Task;
                 }
             }
 
+            if (ownerTcs != null)
+            {
+                _ = ExecuteActiveInstallAsync(ownerTcs, cancellationToken);
+            }
+
             return AwaitWithCancellationAsync(taskToAwait, cancellationToken);
+        }
+
+        private async Task ExecuteActiveCheckAsync(
+            TaskCompletionSource<PluginUpdateSnapshot> ownerTcs,
+            bool manual,
+            bool? allowAutoInstall,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var result = await RunCheckWithLockAsync(manual, allowAutoInstall, cancellationToken).ConfigureAwait(false);
+                ClearActiveCheckTask(ownerTcs.Task);
+                ownerTcs.TrySetResult(result);
+            }
+            catch (OperationCanceledException oce)
+            {
+                ClearActiveCheckTask(ownerTcs.Task);
+                ownerTcs.TrySetCanceled(oce.CancellationToken);
+            }
+            catch (Exception ex)
+            {
+                ClearActiveCheckTask(ownerTcs.Task);
+                ownerTcs.TrySetException(ex);
+            }
+        }
+
+        private async Task ExecuteActiveInstallAsync(
+            TaskCompletionSource<PluginUpdateSnapshot> ownerTcs,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var result = await RunInstallWithLockAsync(cancellationToken).ConfigureAwait(false);
+                ClearActiveInstallTask(ownerTcs.Task);
+                ownerTcs.TrySetResult(result);
+            }
+            catch (OperationCanceledException oce)
+            {
+                ClearActiveInstallTask(ownerTcs.Task);
+                ownerTcs.TrySetCanceled(oce.CancellationToken);
+            }
+            catch (Exception ex)
+            {
+                ClearActiveInstallTask(ownerTcs.Task);
+                ownerTcs.TrySetException(ex);
+            }
+        }
+
+        private void ClearActiveCheckTask(Task<PluginUpdateSnapshot> expectedTask)
+        {
+            lock (_stateLock)
+            {
+                if (ReferenceEquals(_activeCheckTask, expectedTask))
+                {
+                    _activeCheckTask = null;
+                }
+            }
+        }
+
+        private void ClearActiveInstallTask(Task<PluginUpdateSnapshot> expectedTask)
+        {
+            lock (_stateLock)
+            {
+                if (ReferenceEquals(_activeInstallTask, expectedTask))
+                {
+                    _activeInstallTask = null;
+                }
+            }
         }
 
         public bool RequestServerRestart()
@@ -379,7 +465,13 @@ namespace Lumina.Emby.Common
             {
                 try
                 {
-                    await CheckForUpdatesAsync(manual: manual, cancellationToken: _disposeCts.Token).ConfigureAwait(false);
+                    var disposeToken = GetDisposeTokenSafe();
+                    if (disposeToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    await CheckForUpdatesAsync(manual: manual, cancellationToken: disposeToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -403,7 +495,13 @@ namespace Lumina.Emby.Common
             {
                 try
                 {
-                    await InstallLatestUpdateAsync(_disposeCts.Token).ConfigureAwait(false);
+                    var disposeToken = GetDisposeTokenSafe();
+                    if (disposeToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    await InstallLatestUpdateAsync(disposeToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -570,7 +668,7 @@ namespace Lumina.Emby.Common
             bool? allowAutoInstall,
             CancellationToken cancellationToken)
         {
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
+            using var linkedCts = CreateOperationCts(cancellationToken);
             var token = linkedCts.Token;
 
             var lockAcquired = false;
@@ -596,11 +694,6 @@ namespace Lumina.Emby.Common
             }
             finally
             {
-                lock (_stateLock)
-                {
-                    _activeCheckTask = null;
-                }
-
                 if (lockAcquired)
                 {
                     ReleaseOperationLockSafely();
@@ -610,7 +703,7 @@ namespace Lumina.Emby.Common
 
         private async Task<PluginUpdateSnapshot> RunInstallWithLockAsync(CancellationToken cancellationToken)
         {
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
+            using var linkedCts = CreateOperationCts(cancellationToken);
             var token = linkedCts.Token;
 
             var lockAcquired = false;
@@ -620,7 +713,9 @@ namespace Lumina.Emby.Common
                 lockAcquired = true;
 
                 var current = GetSnapshot();
-                if (!current.CheckedAt.HasValue || string.IsNullOrWhiteSpace(current.LatestVersion))
+                if (!current.CheckedAt.HasValue ||
+                    string.IsNullOrWhiteSpace(current.LatestVersion) ||
+                    (!current.HasUpdate && !current.PendingRestart))
                 {
                     current = await CheckCoreAsync(token).ConfigureAwait(false);
                     if (current.State == PluginUpdateState.Failed)
@@ -633,11 +728,6 @@ namespace Lumina.Emby.Common
             }
             finally
             {
-                lock (_stateLock)
-                {
-                    _activeInstallTask = null;
-                }
-
                 if (lockAcquired)
                 {
                     ReleaseOperationLockSafely();
@@ -1073,6 +1163,11 @@ namespace Lumina.Emby.Common
                         throw new InvalidDataException("下载的文件不是有效的 PE/DLL 程序集（缺少 MZ 文件头）。");
                     }
 
+                    if (expectedSizeBytes > 0 && downloadedBytes != expectedSizeBytes)
+                    {
+                        throw new InvalidDataException($"下载的文件大小与发布信息不匹配（已下载 {downloadedBytes} 字节，期望 {expectedSizeBytes} 字节）。");
+                    }
+
                     var actualSha256 = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
                     if (!string.IsNullOrWhiteSpace(expectedSha256) &&
                         !string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
@@ -1506,24 +1601,75 @@ namespace Lumina.Emby.Common
             }
         }
 
+        private CancellationToken GetDisposeTokenSafe()
+        {
+            lock (_stateLock)
+            {
+                if (_disposed)
+                {
+                    return new CancellationToken(canceled: true);
+                }
+
+                try
+                {
+                    return _disposeCts.Token;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return new CancellationToken(canceled: true);
+                }
+            }
+        }
+
+        private CancellationTokenSource CreateOperationCts(CancellationToken cancellationToken)
+        {
+            lock (_stateLock)
+            {
+                if (_disposed)
+                {
+                    var cancelled = new CancellationTokenSource();
+                    cancelled.Cancel();
+                    return cancelled;
+                }
+
+                try
+                {
+                    return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
+                }
+                catch (ObjectDisposedException)
+                {
+                    var cancelled = new CancellationTokenSource();
+                    cancelled.Cancel();
+                    return cancelled;
+                }
+            }
+        }
+
         public void Dispose()
         {
-            if (_disposed)
+            lock (_stateLock)
             {
-                return;
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
             }
 
-            _disposed = true;
             try
             {
                 _disposeCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // ignore
             }
             catch
             {
                 // ignore
             }
 
-            _disposeCts.Dispose();
             _httpClient.Dispose();
         }
 

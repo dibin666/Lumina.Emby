@@ -33,6 +33,7 @@ namespace Lumina.Emby.UI
         private string _gitHubProxyUrl = string.Empty;
         private string _feedbackMessage = string.Empty;
         private ItemStatus _feedbackLevel = ItemStatus.None;
+        private bool _feedbackIsUpdateProgress;
         private int _disposed;
 
         public bool HasMutated { get; private set; }
@@ -85,7 +86,7 @@ namespace Lumina.Emby.UI
                 return;
             }
 
-            if (snapshot != null && snapshot.State == PluginUpdateState.PendingRestart)
+            if (snapshot != null && !snapshot.IsBusy)
             {
                 var lang = LuminaLocalization.GetCurrentLanguage();
                 lock (_uiLock)
@@ -95,14 +96,36 @@ namespace Lumina.Emby.UI
                         return;
                     }
 
-                    var targetVer = !string.IsNullOrWhiteSpace(snapshot.InstalledVersion)
-                        ? snapshot.InstalledVersion
-                        : snapshot.LatestVersion;
-                    HasMutated = true;
-                    _feedbackMessage = LuminaLocalization.Format(lang, "dash.fb.updatePendingRestart", targetVer);
-                    _feedbackLevel = ItemStatus.Succeeded;
-                    LastFeedbackMessage = _feedbackMessage;
-                    LastFeedbackLevel = _feedbackLevel;
+                    if (snapshot.State == PluginUpdateState.PendingRestart)
+                    {
+                        var targetVer = !string.IsNullOrWhiteSpace(snapshot.InstalledVersion)
+                            ? snapshot.InstalledVersion
+                            : snapshot.LatestVersion;
+                        HasMutated = true;
+                        SetFeedbackLocked(
+                            LuminaLocalization.Format(lang, "dash.fb.updatePendingRestart", targetVer),
+                            ItemStatus.Succeeded,
+                            isUpdateProgress: false,
+                            recordLastFeedback: true);
+                    }
+                    else if (_feedbackIsUpdateProgress && _feedbackLevel == ItemStatus.InProgress)
+                    {
+                        switch (snapshot.State)
+                        {
+                            case PluginUpdateState.UpToDate:
+                                SetFeedbackLocked(
+                                    LuminaLocalization.T("dash.fb.updateUpToDate", lang),
+                                    ItemStatus.Succeeded,
+                                    isUpdateProgress: false,
+                                    recordLastFeedback: LastFeedbackLevel == ItemStatus.InProgress);
+                                break;
+                            case PluginUpdateState.UpdateAvailable:
+                            case PluginUpdateState.Failed:
+                            case PluginUpdateState.Idle:
+                                ClearFeedbackLocked(clearInProgressLastFeedback: true);
+                                break;
+                        }
+                    }
                 }
             }
 
@@ -110,6 +133,30 @@ namespace Lumina.Emby.UI
             if (Volatile.Read(ref _disposed) == 0)
             {
                 RaiseUIViewInfoChanged();
+            }
+        }
+
+        private void SetFeedbackLocked(string message, ItemStatus level, bool isUpdateProgress = false, bool recordLastFeedback = false)
+        {
+            _feedbackMessage = message ?? string.Empty;
+            _feedbackLevel = level;
+            _feedbackIsUpdateProgress = isUpdateProgress;
+            if (recordLastFeedback)
+            {
+                LastFeedbackMessage = _feedbackMessage;
+                LastFeedbackLevel = _feedbackLevel;
+            }
+        }
+
+        private void ClearFeedbackLocked(bool clearInProgressLastFeedback = false)
+        {
+            _feedbackMessage = string.Empty;
+            _feedbackLevel = ItemStatus.None;
+            _feedbackIsUpdateProgress = false;
+            if (clearInProgressLastFeedback && LastFeedbackLevel == ItemStatus.InProgress)
+            {
+                LastFeedbackMessage = string.Empty;
+                LastFeedbackLevel = ItemStatus.None;
             }
         }
 
@@ -135,59 +182,51 @@ namespace Lumina.Emby.UI
                     case "CheckUpdateInDialog":
                         if (svc == null)
                         {
-                            _feedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
-                            _feedbackLevel = ItemStatus.Failed;
+                            SetFeedbackLocked(LuminaLocalization.T("dash.fb.updateNotReady", lang), ItemStatus.Failed);
                         }
                         else if (svc.GetSnapshot().IsBusy)
                         {
-                            _feedbackMessage = LuminaLocalization.T("dash.fb.updateBusy", lang);
-                            _feedbackLevel = ItemStatus.InProgress;
+                            SetFeedbackLocked(LuminaLocalization.T("dash.fb.updateBusy", lang), ItemStatus.InProgress, isUpdateProgress: true);
                         }
                         else
                         {
+                            SetFeedbackLocked(LuminaLocalization.T("dash.fb.updateCheckStarted", lang), ItemStatus.InProgress, isUpdateProgress: true);
                             svc.StartBackgroundCheck(manual: true);
-                            _feedbackMessage = LuminaLocalization.T("dash.fb.updateCheckStarted", lang);
-                            _feedbackLevel = ItemStatus.InProgress;
                         }
                         break;
 
                     case "InstallUpdateInDialog":
                         if (svc == null)
                         {
-                            _feedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
-                            _feedbackLevel = ItemStatus.Failed;
-                            LastFeedbackMessage = _feedbackMessage;
-                            LastFeedbackLevel = _feedbackLevel;
+                            SetFeedbackLocked(LuminaLocalization.T("dash.fb.updateNotReady", lang), ItemStatus.Failed, recordLastFeedback: true);
                         }
                         else
                         {
                             var snap = svc.GetSnapshot();
                             if (snap.IsBusy)
                             {
-                                _feedbackMessage = LuminaLocalization.T("dash.fb.updateBusy", lang);
-                                _feedbackLevel = ItemStatus.InProgress;
+                                SetFeedbackLocked(LuminaLocalization.T("dash.fb.updateBusy", lang), ItemStatus.InProgress, isUpdateProgress: true);
                             }
                             else if (snap.PendingRestart && !snap.HasUpdate)
                             {
                                 var targetVer = !string.IsNullOrWhiteSpace(snap.InstalledVersion)
                                     ? snap.InstalledVersion
                                     : snap.LatestVersion;
-                                _feedbackMessage = LuminaLocalization.Format(lang, "dash.fb.updatePendingRestart", targetVer);
-                                _feedbackLevel = ItemStatus.Succeeded;
+                                SetFeedbackLocked(LuminaLocalization.Format(lang, "dash.fb.updatePendingRestart", targetVer), ItemStatus.Succeeded);
                             }
                             else if (!snap.HasUpdate)
                             {
-                                _feedbackMessage = LuminaLocalization.T("dash.fb.updateUpToDate", lang);
-                                _feedbackLevel = ItemStatus.None;
+                                SetFeedbackLocked(LuminaLocalization.T("dash.fb.updateUpToDate", lang), ItemStatus.None);
                             }
                             else
                             {
-                                svc.StartBackgroundInstall();
                                 HasMutated = true;
-                                _feedbackMessage = LuminaLocalization.Format(lang, "dash.fb.updateInstallStarted", snap.LatestVersion);
-                                _feedbackLevel = ItemStatus.InProgress;
-                                LastFeedbackMessage = _feedbackMessage;
-                                LastFeedbackLevel = _feedbackLevel;
+                                SetFeedbackLocked(
+                                    LuminaLocalization.Format(lang, "dash.fb.updateInstallStarted", snap.LatestVersion),
+                                    ItemStatus.InProgress,
+                                    isUpdateProgress: true,
+                                    recordLastFeedback: true);
+                                svc.StartBackgroundInstall();
                             }
                         }
                         break;
@@ -195,25 +234,16 @@ namespace Lumina.Emby.UI
                     case "RestartServerInDialog":
                         if (svc == null)
                         {
-                            _feedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
-                            _feedbackLevel = ItemStatus.Failed;
-                            LastFeedbackMessage = _feedbackMessage;
-                            LastFeedbackLevel = _feedbackLevel;
+                            SetFeedbackLocked(LuminaLocalization.T("dash.fb.updateNotReady", lang), ItemStatus.Failed, recordLastFeedback: true);
                         }
                         else if (svc.RequestServerRestart())
                         {
                             HasMutated = true;
-                            _feedbackMessage = LuminaLocalization.T("dash.fb.restartRequested", lang);
-                            _feedbackLevel = ItemStatus.Succeeded;
-                            LastFeedbackMessage = _feedbackMessage;
-                            LastFeedbackLevel = _feedbackLevel;
+                            SetFeedbackLocked(LuminaLocalization.T("dash.fb.restartRequested", lang), ItemStatus.Succeeded, recordLastFeedback: true);
                         }
                         else
                         {
-                            _feedbackMessage = LuminaLocalization.T("dash.fb.restartUnsupported", lang);
-                            _feedbackLevel = ItemStatus.Warning;
-                            LastFeedbackMessage = _feedbackMessage;
-                            LastFeedbackLevel = _feedbackLevel;
+                            SetFeedbackLocked(LuminaLocalization.T("dash.fb.restartUnsupported", lang), ItemStatus.Warning, recordLastFeedback: true);
                         }
                         break;
 
@@ -270,10 +300,7 @@ namespace Lumina.Emby.UI
             {
                 _gitHubProxyUrl = normalizedProxy;
                 HasMutated = true;
-                _feedbackMessage = NativeUiLocalization.T("updDlg.saved", lang);
-                _feedbackLevel = ItemStatus.Succeeded;
-                LastFeedbackMessage = _feedbackMessage;
-                LastFeedbackLevel = _feedbackLevel;
+                SetFeedbackLocked(NativeUiLocalization.T("updDlg.saved", lang), ItemStatus.Succeeded, recordLastFeedback: true);
             }
 
             Dispose();
@@ -371,7 +398,7 @@ namespace Lumina.Emby.UI
                 opts.CheckUpdateInDialogButton.IsEnabled = hasService && !snap.IsBusy;
 
                 opts.InstallUpdateInDialogButton.Caption = NativeUiLocalization.T("updDlg.btn.install", lang);
-                opts.InstallUpdateInDialogButton.IsEnabled = hasService && snap.HasUpdate && !snap.IsBusy && !snap.PendingRestart;
+                opts.InstallUpdateInDialogButton.IsEnabled = hasService && snap.HasUpdate && !snap.IsBusy;
                 opts.InstallUpdateInDialogButton.ConfirmationPrompt = snap.HasUpdate && !string.IsNullOrWhiteSpace(snap.LatestVersion)
                     ? LuminaLocalization.Format(lang, "dash.btn.installUpdateConfirmVer", snap.LatestVersion)
                     : LuminaLocalization.T("dash.btn.installUpdateConfirm", lang);

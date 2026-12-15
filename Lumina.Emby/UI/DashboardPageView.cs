@@ -31,6 +31,7 @@ namespace Lumina.Emby.UI
         private string _operationFeedbackMessage = string.Empty;
         private ItemStatus _operationFeedbackStatus = ItemStatus.None;
         private bool _waitingForRefreshFeedback;
+        private bool _feedbackIsUpdateProgress;
         private volatile bool _disposed;
 
         public override string Caption => "Lumina";
@@ -85,8 +86,7 @@ namespace Lumina.Emby.UI
                 if (_waitingForRefreshFeedback)
                 {
                     _waitingForRefreshFeedback = false;
-                    _operationFeedbackMessage = LuminaLocalization.T("dash.fb.refreshCompleted");
-                    _operationFeedbackStatus = ItemStatus.Succeeded;
+                    SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.refreshCompleted"), ItemStatus.Succeeded);
                 }
             }
 
@@ -146,10 +146,69 @@ namespace Lumina.Emby.UI
                 return;
             }
 
+            if (snapshot != null && !snapshot.IsBusy)
+            {
+                var lang = LuminaLocalization.GetCurrentLanguage();
+                lock (_uiLock)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    if (_feedbackIsUpdateProgress && _operationFeedbackStatus == ItemStatus.InProgress)
+                    {
+                        ApplySettledUpdateFeedbackLocked(snapshot, lang);
+                    }
+                }
+            }
+
             RefreshOptionsInPlace();
             if (!_disposed)
             {
                 RaiseUIViewInfoChanged();
+            }
+        }
+
+        private void SetOperationFeedbackLocked(string message, ItemStatus status, bool isUpdateProgress = false)
+        {
+            _operationFeedbackMessage = message ?? string.Empty;
+            _operationFeedbackStatus = status;
+            _feedbackIsUpdateProgress = isUpdateProgress;
+        }
+
+        private void ClearOperationFeedbackLocked()
+        {
+            _operationFeedbackMessage = string.Empty;
+            _operationFeedbackStatus = ItemStatus.None;
+            _feedbackIsUpdateProgress = false;
+        }
+
+        private void ApplySettledUpdateFeedbackLocked(PluginUpdateSnapshot snapshot, LuminaLanguage lang)
+        {
+            if (snapshot == null || snapshot.IsBusy)
+            {
+                return;
+            }
+
+            switch (snapshot.State)
+            {
+                case PluginUpdateState.UpToDate:
+                    SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.updateUpToDate", lang), ItemStatus.Succeeded);
+                    break;
+                case PluginUpdateState.PendingRestart:
+                {
+                    var targetVer = !string.IsNullOrWhiteSpace(snapshot.InstalledVersion)
+                        ? snapshot.InstalledVersion
+                        : snapshot.LatestVersion;
+                    SetOperationFeedbackLocked(LuminaLocalization.Format(lang, "dash.fb.updatePendingRestart", targetVer), ItemStatus.Succeeded);
+                    break;
+                }
+                case PluginUpdateState.UpdateAvailable:
+                case PluginUpdateState.Failed:
+                case PluginUpdateState.Idle:
+                    ClearOperationFeedbackLocked();
+                    break;
             }
         }
 
@@ -176,15 +235,15 @@ namespace Lumina.Emby.UI
 
                         if (!string.IsNullOrWhiteSpace(seriesDialog.LastFeedbackMessage))
                         {
-                            _operationFeedbackMessage = LuminaLocalization.ToLocaleText(seriesDialog.LastFeedbackMessage.Trim(), lang);
-                            _operationFeedbackStatus = seriesDialog.LastFeedbackLevel != ItemStatus.None
-                                ? seriesDialog.LastFeedbackLevel
-                                : (seriesDialog.HasMutated ? ItemStatus.Succeeded : ItemStatus.None);
+                            SetOperationFeedbackLocked(
+                                LuminaLocalization.ToLocaleText(seriesDialog.LastFeedbackMessage.Trim(), lang),
+                                seriesDialog.LastFeedbackLevel != ItemStatus.None
+                                    ? seriesDialog.LastFeedbackLevel
+                                    : (seriesDialog.HasMutated ? ItemStatus.Succeeded : ItemStatus.None));
                         }
                         else if (seriesDialog.HasMutated)
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.dialogCompleted", lang);
-                            _operationFeedbackStatus = ItemStatus.Succeeded;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.dialogCompleted", lang), ItemStatus.Succeeded);
                         }
                     }
                     else if (dialogView is EpisodeTranslateDialogView episodeDialog)
@@ -196,16 +255,18 @@ namespace Lumina.Emby.UI
 
                         if (!string.IsNullOrWhiteSpace(episodeDialog.ResultMessage))
                         {
-                            _operationFeedbackMessage = LuminaLocalization.ToLocaleText(episodeDialog.ResultMessage.Trim(), lang);
-                            _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                            SetOperationFeedbackLocked(
+                                LuminaLocalization.ToLocaleText(episodeDialog.ResultMessage.Trim(), lang),
+                                episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded);
                         }
                         else if (episodeDialog.SubmittedJob != null)
                         {
                             var target = !string.IsNullOrWhiteSpace(episodeDialog.SubmittedJob.EpisodeLabel)
                                 ? episodeDialog.SubmittedJob.EpisodeLabel
                                 : episodeDialog.SubmittedJob.SeriesName;
-                            _operationFeedbackMessage = LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target);
-                            _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                            SetOperationFeedbackLocked(
+                                LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target),
+                                episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded);
                         }
                     }
                     else if (dialogView is PluginUpdateDialogView updateDialog)
@@ -213,40 +274,61 @@ namespace Lumina.Emby.UI
                         shouldInvalidateCache = false;
                         if (!string.IsNullOrWhiteSpace(updateDialog.LastFeedbackMessage))
                         {
-                            _operationFeedbackMessage = LuminaLocalization.ToLocaleText(updateDialog.LastFeedbackMessage.Trim(), lang);
-                            _operationFeedbackStatus = updateDialog.LastFeedbackLevel != ItemStatus.None
+                            var level = updateDialog.LastFeedbackLevel != ItemStatus.None
                                 ? updateDialog.LastFeedbackLevel
                                 : (updateDialog.HasMutated ? ItemStatus.Succeeded : ItemStatus.None);
+                            if (level == ItemStatus.InProgress)
+                            {
+                                var currentSnap = _plugin.UpdateService?.GetSnapshot();
+                                if (currentSnap != null && !currentSnap.IsBusy)
+                                {
+                                    ApplySettledUpdateFeedbackLocked(currentSnap, lang);
+                                }
+                                else
+                                {
+                                    SetOperationFeedbackLocked(
+                                        LuminaLocalization.ToLocaleText(updateDialog.LastFeedbackMessage.Trim(), lang),
+                                        level,
+                                        isUpdateProgress: true);
+                                }
+                            }
+                            else
+                            {
+                                SetOperationFeedbackLocked(
+                                    LuminaLocalization.ToLocaleText(updateDialog.LastFeedbackMessage.Trim(), lang),
+                                    level);
+                            }
                         }
                         else if (updateDialog.HasMutated || completedOk)
                         {
-                            _operationFeedbackMessage = NativeUiLocalization.T("updDlg.saved", lang);
-                            _operationFeedbackStatus = ItemStatus.Succeeded;
+                            SetOperationFeedbackLocked(NativeUiLocalization.T("updDlg.saved", lang), ItemStatus.Succeeded);
                         }
                     }
                     else if (data is string message && !string.IsNullOrWhiteSpace(message))
                     {
-                        _operationFeedbackMessage = LuminaLocalization.ToLocaleText(message.Trim(), lang);
-                        _operationFeedbackStatus = completedOk ? ItemStatus.Succeeded : ItemStatus.None;
+                        SetOperationFeedbackLocked(
+                            LuminaLocalization.ToLocaleText(message.Trim(), lang),
+                            completedOk ? ItemStatus.Succeeded : ItemStatus.None);
                     }
                     else if (data is TranslateSeriesResult translateResult && !string.IsNullOrWhiteSpace(translateResult.Message))
                     {
-                        _operationFeedbackMessage = LuminaLocalization.ToLocaleText(translateResult.Message, lang);
-                        _operationFeedbackStatus = translateResult.Accepted ? ItemStatus.Succeeded : ItemStatus.Warning;
+                        SetOperationFeedbackLocked(
+                            LuminaLocalization.ToLocaleText(translateResult.Message, lang),
+                            translateResult.Accepted ? ItemStatus.Succeeded : ItemStatus.Warning);
                     }
                     else if (data is SubtitleJobSnapshot job)
                     {
                         var isFailed = string.Equals(job.State, "Failed", StringComparison.OrdinalIgnoreCase);
                         var target = !string.IsNullOrWhiteSpace(job.EpisodeLabel) ? job.EpisodeLabel : job.SeriesName;
-                        _operationFeedbackMessage = isFailed
-                            ? LuminaLocalization.ToLocaleText(!string.IsNullOrWhiteSpace(job.ErrorMessage) ? job.ErrorMessage : job.Stage, lang)
-                            : LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target);
-                        _operationFeedbackStatus = isFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                        SetOperationFeedbackLocked(
+                            isFailed
+                                ? LuminaLocalization.ToLocaleText(!string.IsNullOrWhiteSpace(job.ErrorMessage) ? job.ErrorMessage : job.Stage, lang)
+                                : LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target),
+                            isFailed ? ItemStatus.Failed : ItemStatus.Succeeded);
                     }
                     else if (completedOk)
                     {
-                        _operationFeedbackMessage = LuminaLocalization.T("dash.fb.dialogCompleted", lang);
-                        _operationFeedbackStatus = ItemStatus.Succeeded;
+                        SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.dialogCompleted", lang), ItemStatus.Succeeded);
                     }
                 }
 
@@ -309,18 +391,18 @@ namespace Lumina.Emby.UI
                 {
                     if (_plugin.SubtitleTranslationService == null)
                     {
-                        _operationFeedbackMessage = LuminaLocalization.T("api.subNotReady", lang);
-                        _operationFeedbackStatus = ItemStatus.Failed;
+                        SetOperationFeedbackLocked(LuminaLocalization.T("api.subNotReady", lang), ItemStatus.Failed);
                     }
                     else
                     {
                         var enabled = DashboardDataService.ToggleAutoSubtitleSeries(toggleSid, plugin: _plugin);
                         var seriesName = ResolveSeriesDisplayName(toggleSid, lang);
-                        _operationFeedbackMessage = LuminaLocalization.Format(
-                            lang,
-                            enabled ? "dash.fb.autoEnabled" : "dash.fb.autoDisabled",
-                            seriesName);
-                        _operationFeedbackStatus = ItemStatus.Succeeded;
+                        SetOperationFeedbackLocked(
+                            LuminaLocalization.Format(
+                                lang,
+                                enabled ? "dash.fb.autoEnabled" : "dash.fb.autoDisabled",
+                                seriesName),
+                            ItemStatus.Succeeded);
                     }
                 }
 
@@ -338,10 +420,11 @@ namespace Lumina.Emby.UI
                 var result = DashboardDataService.StartTranslateSeries(translateSid, language: lang, plugin: _plugin);
                 lock (_uiLock)
                 {
-                    _operationFeedbackMessage = result?.Message ?? LuminaLocalization.T("sub.msg.noSubFound", lang);
-                    _operationFeedbackStatus = result != null && result.Accepted
-                        ? ItemStatus.Succeeded
-                        : (_plugin.SubtitleTranslationService == null ? ItemStatus.Failed : ItemStatus.Warning);
+                    SetOperationFeedbackLocked(
+                        result?.Message ?? LuminaLocalization.T("sub.msg.noSubFound", lang),
+                        result != null && result.Accepted
+                            ? ItemStatus.Succeeded
+                            : (_plugin.SubtitleTranslationService == null ? ItemStatus.Failed : ItemStatus.Warning));
                 }
 
                 RefreshOptionsInPlace();
@@ -462,13 +545,11 @@ namespace Lumina.Emby.UI
                         if (_plugin.IntroDetectionEngine != null)
                         {
                             _plugin.IntroDetectionEngine.StartBackgroundRun();
-                            _operationFeedbackMessage = LuminaLocalization.T("api.introStarted", lang);
-                            _operationFeedbackStatus = ItemStatus.Succeeded;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("api.introStarted", lang), ItemStatus.Succeeded);
                         }
                         else
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("api.introNotReady", lang);
-                            _operationFeedbackStatus = ItemStatus.Failed;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("api.introNotReady", lang), ItemStatus.Failed);
                         }
                     }
 
@@ -482,13 +563,11 @@ namespace Lumina.Emby.UI
                         if (_plugin.IntroDetectionEngine != null)
                         {
                             _plugin.IntroDetectionEngine.CancelActiveRun();
-                            _operationFeedbackMessage = LuminaLocalization.T("api.introStopped", lang);
-                            _operationFeedbackStatus = ItemStatus.None;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("api.introStopped", lang), ItemStatus.None);
                         }
                         else
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("api.introNotReady", lang);
-                            _operationFeedbackStatus = ItemStatus.Failed;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("api.introNotReady", lang), ItemStatus.Failed);
                         }
                     }
 
@@ -502,13 +581,11 @@ namespace Lumina.Emby.UI
                         if (_plugin.SubtitleTranslationService != null)
                         {
                             _plugin.SubtitleTranslationService.StartAutoScanBackground();
-                            _operationFeedbackMessage = LuminaLocalization.T("api.subAutoStarted", lang);
-                            _operationFeedbackStatus = ItemStatus.Succeeded;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("api.subAutoStarted", lang), ItemStatus.Succeeded);
                         }
                         else
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("api.subNotReady", lang);
-                            _operationFeedbackStatus = ItemStatus.Failed;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("api.subNotReady", lang), ItemStatus.Failed);
                         }
                     }
 
@@ -522,19 +599,16 @@ namespace Lumina.Emby.UI
                     {
                         if (svc == null)
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("api.searchNotReady", lang);
-                            _operationFeedbackStatus = ItemStatus.Failed;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("api.searchNotReady", lang), ItemStatus.Failed);
                         }
                         else if (svc.IsIndexing)
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.searchAlreadyRunning", lang);
-                            _operationFeedbackStatus = ItemStatus.InProgress;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.searchAlreadyRunning", lang), ItemStatus.InProgress);
                         }
                         else
                         {
                             _ = Task.Run(() => svc.RebuildFullIndexAsync(null, default));
-                            _operationFeedbackMessage = LuminaLocalization.T("api.searchStarted", lang);
-                            _operationFeedbackStatus = ItemStatus.Succeeded;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("api.searchStarted", lang), ItemStatus.Succeeded);
                         }
                     }
 
@@ -547,10 +621,11 @@ namespace Lumina.Emby.UI
                     lock (_uiLock)
                     {
                         _waitingForRefreshFeedback = true;
-                        _operationFeedbackMessage = LuminaLocalization.T(
-                            started ? "dash.fb.refreshStarted" : "dash.fb.refreshInFlight",
-                            lang);
-                        _operationFeedbackStatus = ItemStatus.InProgress;
+                        SetOperationFeedbackLocked(
+                            LuminaLocalization.T(
+                                started ? "dash.fb.refreshStarted" : "dash.fb.refreshInFlight",
+                                lang),
+                            ItemStatus.InProgress);
                     }
 
                     break;
@@ -567,19 +642,16 @@ namespace Lumina.Emby.UI
                     {
                         if (svc == null)
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
-                            _operationFeedbackStatus = ItemStatus.Failed;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.updateNotReady", lang), ItemStatus.Failed);
                         }
                         else if (svc.GetSnapshot().IsBusy)
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateBusy", lang);
-                            _operationFeedbackStatus = ItemStatus.InProgress;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.updateBusy", lang), ItemStatus.InProgress, isUpdateProgress: true);
                         }
                         else
                         {
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.updateCheckStarted", lang), ItemStatus.InProgress, isUpdateProgress: true);
                             svc.StartBackgroundCheck(manual: true);
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateCheckStarted", lang);
-                            _operationFeedbackStatus = ItemStatus.InProgress;
                         }
                     }
 
@@ -593,35 +665,30 @@ namespace Lumina.Emby.UI
                     {
                         if (svc == null)
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
-                            _operationFeedbackStatus = ItemStatus.Failed;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.updateNotReady", lang), ItemStatus.Failed);
                         }
                         else
                         {
                             var snap = svc.GetSnapshot();
                             if (snap.IsBusy)
                             {
-                                _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateBusy", lang);
-                                _operationFeedbackStatus = ItemStatus.InProgress;
+                                SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.updateBusy", lang), ItemStatus.InProgress, isUpdateProgress: true);
                             }
                             else if (snap.PendingRestart && !snap.HasUpdate)
                             {
                                 var targetVer = !string.IsNullOrWhiteSpace(snap.InstalledVersion)
                                     ? snap.InstalledVersion
                                     : snap.LatestVersion;
-                                _operationFeedbackMessage = LuminaLocalization.Format(lang, "dash.fb.updatePendingRestart", targetVer);
-                                _operationFeedbackStatus = ItemStatus.Succeeded;
+                                SetOperationFeedbackLocked(LuminaLocalization.Format(lang, "dash.fb.updatePendingRestart", targetVer), ItemStatus.Succeeded);
                             }
                             else if (!snap.HasUpdate)
                             {
-                                _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateUpToDate", lang);
-                                _operationFeedbackStatus = ItemStatus.None;
+                                SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.updateUpToDate", lang), ItemStatus.None);
                             }
                             else
                             {
+                                SetOperationFeedbackLocked(LuminaLocalization.Format(lang, "dash.fb.updateInstallStarted", snap.LatestVersion), ItemStatus.InProgress, isUpdateProgress: true);
                                 svc.StartBackgroundInstall();
-                                _operationFeedbackMessage = LuminaLocalization.Format(lang, "dash.fb.updateInstallStarted", snap.LatestVersion);
-                                _operationFeedbackStatus = ItemStatus.InProgress;
                             }
                         }
                     }
@@ -636,18 +703,15 @@ namespace Lumina.Emby.UI
                     {
                         if (svc == null)
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
-                            _operationFeedbackStatus = ItemStatus.Failed;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.updateNotReady", lang), ItemStatus.Failed);
                         }
                         else if (svc.RequestServerRestart())
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.restartRequested", lang);
-                            _operationFeedbackStatus = ItemStatus.Succeeded;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.restartRequested", lang), ItemStatus.Succeeded);
                         }
                         else
                         {
-                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.restartUnsupported", lang);
-                            _operationFeedbackStatus = ItemStatus.Warning;
+                            SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.restartUnsupported", lang), ItemStatus.Warning);
                         }
                     }
 
@@ -1280,13 +1344,13 @@ namespace Lumina.Emby.UI
             {
                 opts.OpenUpdateDialogButton.Caption = LuminaLocalization.T("dash.btn.updating", lang);
             }
-            else if (snap.PendingRestart || snap.State == PluginUpdateState.PendingRestart)
-            {
-                opts.OpenUpdateDialogButton.Caption = LuminaLocalization.T("dash.btn.pendingRestart", lang);
-            }
             else if (snap.HasUpdate && !string.IsNullOrWhiteSpace(snap.LatestVersion))
             {
                 opts.OpenUpdateDialogButton.Caption = LuminaLocalization.Format(lang, "dash.btn.updateVersion", snap.LatestVersion);
+            }
+            else if (snap.PendingRestart || snap.State == PluginUpdateState.PendingRestart)
+            {
+                opts.OpenUpdateDialogButton.Caption = LuminaLocalization.T("dash.btn.pendingRestart", lang);
             }
             else
             {
@@ -1351,7 +1415,7 @@ namespace Lumina.Emby.UI
 
             // Bottom update buttons
             opts.CheckUpdateButton.IsEnabled = hasService && !snap.IsBusy;
-            opts.InstallUpdateButton.IsEnabled = hasService && snap.HasUpdate && !snap.IsBusy && !snap.PendingRestart;
+            opts.InstallUpdateButton.IsEnabled = hasService && snap.HasUpdate && !snap.IsBusy;
             opts.InstallUpdateButton.ConfirmationPrompt = snap.HasUpdate && !string.IsNullOrWhiteSpace(snap.LatestVersion)
                 ? LuminaLocalization.Format(lang, "dash.btn.installUpdateConfirmVer", snap.LatestVersion)
                 : LuminaLocalization.T("dash.btn.installUpdateConfirm", lang);

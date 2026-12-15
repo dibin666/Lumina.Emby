@@ -215,6 +215,8 @@ namespace Lumina.Emby
 
                 var targetFull = Path.GetFullPath(targetDataFolder)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                CleanupStaleMigrationTempFiles(targetFull, logger);
+
                 var targetConfigPath = Path.Combine(targetFull, "config.json");
                 if (File.Exists(targetConfigPath))
                 {
@@ -268,32 +270,71 @@ namespace Lumina.Emby
                 }
 
                 Directory.CreateDirectory(targetFull);
-                var copiedCount = 0;
-
-                foreach (var sourceFile in Directory.EnumerateFiles(legacyFull, "*", SearchOption.AllDirectories))
+                var targetPrefix = targetFull + Path.DirectorySeparatorChar;
+                var enumOptions = new EnumerationOptions
                 {
-                    var relativePath = Path.GetRelativePath(legacyFull, sourceFile);
-                    var destFile = Path.Combine(targetFull, relativePath);
-                    if (File.Exists(destFile))
+                    RecurseSubdirectories = true,
+                    IgnoreInaccessible = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint
+                };
+
+                var nonConfigFiles = new List<(string Source, string Dest)>();
+                (string Source, string Dest)? rootConfigFile = null;
+
+                foreach (var sourceFile in Directory.EnumerateFiles(legacyFull, "*", enumOptions))
+                {
+                    if (sourceFile.EndsWith(".migrate.tmp", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
 
-                    try
+                    if (IsSymlinkOrReparsePoint(sourceFile))
                     {
-                        var destDir = Path.GetDirectoryName(destFile);
-                        if (!string.IsNullOrWhiteSpace(destDir))
-                        {
-                            Directory.CreateDirectory(destDir);
-                        }
+                        logger?.Warn($"[Lumina] Skipping symlinked legacy data file '{sourceFile}'.");
+                        continue;
+                    }
 
-                        File.Copy(sourceFile, destFile, overwrite: false);
+                    var relativePath = Path.GetRelativePath(legacyFull, sourceFile);
+                    if (string.IsNullOrWhiteSpace(relativePath) ||
+                        relativePath == "." ||
+                        Path.IsPathRooted(relativePath))
+                    {
+                        continue;
+                    }
+
+                    var destFile = Path.GetFullPath(Path.Combine(targetFull, relativePath));
+                    if (!destFile.StartsWith(targetPrefix, comparison))
+                    {
+                        logger?.Warn($"[Lumina] Skipping legacy data file resolving outside target folder: '{sourceFile}' -> '{destFile}'.");
+                        continue;
+                    }
+
+                    if (string.Equals(relativePath, "config.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rootConfigFile = (sourceFile, destFile);
+                    }
+                    else
+                    {
+                        nonConfigFiles.Add((sourceFile, destFile));
+                    }
+                }
+
+                var copiedCount = 0;
+
+                // Copy all non-config files first (SQLite DBs, WAL/SHM, caches), then copy config.json last
+                // so an interrupted migration never leaves config.json present while skipping remaining data files.
+                foreach (var (sourceFile, destFile) in nonConfigFiles)
+                {
+                    if (CopyLegacyFileAtomically(sourceFile, destFile, logger))
+                    {
                         copiedCount++;
                     }
-                    catch (Exception ex)
-                    {
-                        logger?.Warn($"[Lumina] Failed to migrate legacy data file '{sourceFile}' to '{destFile}': {ex.Message}");
-                    }
+                }
+
+                if (rootConfigFile.HasValue &&
+                    CopyLegacyFileAtomically(rootConfigFile.Value.Source, rootConfigFile.Value.Dest, logger))
+                {
+                    copiedCount++;
                 }
 
                 if (copiedCount > 0)
@@ -308,6 +349,107 @@ namespace Lumina.Emby
             {
                 logger?.ErrorException("[Lumina] Failed during legacy data folder migration.", ex);
                 return false;
+            }
+        }
+
+        private static bool CopyLegacyFileAtomically(string sourceFile, string destFile, ILogger logger)
+        {
+            if (File.Exists(destFile))
+            {
+                return false;
+            }
+
+            var tempFile = destFile + ".migrate.tmp";
+            try
+            {
+                var destDir = Path.GetDirectoryName(destFile);
+                if (!string.IsNullOrWhiteSpace(destDir))
+                {
+                    Directory.CreateDirectory(destDir);
+                }
+
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+
+                File.Copy(sourceFile, tempFile, overwrite: true);
+                File.Move(tempFile, destFile, overwrite: false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    if (File.Exists(tempFile))
+                    {
+                        File.Delete(tempFile);
+                    }
+                }
+                catch
+                {
+                    // ignore cleanup failure
+                }
+
+                logger?.Warn($"[Lumina] Failed to migrate legacy data file '{sourceFile}' to '{destFile}': {ex.Message}");
+                return false;
+            }
+        }
+
+        private static bool IsSymlinkOrReparsePoint(string path)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.LinkTarget != null)
+                {
+                    return true;
+                }
+
+                return (info.Attributes & FileAttributes.ReparsePoint) != 0;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        private static void CleanupStaleMigrationTempFiles(string targetFull, ILogger logger)
+        {
+            if (string.IsNullOrWhiteSpace(targetFull) || !Directory.Exists(targetFull))
+            {
+                return;
+            }
+
+            try
+            {
+                var cleanupOptions = new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    IgnoreInaccessible = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint
+                };
+
+                foreach (var tmpFile in Directory.EnumerateFiles(targetFull, "*.migrate.tmp", cleanupOptions))
+                {
+                    try
+                    {
+                        if (IsSymlinkOrReparsePoint(tmpFile))
+                        {
+                            continue;
+                        }
+
+                        File.Delete(tmpFile);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger?.Warn($"[Lumina] Unable to delete stale migration temp file '{tmpFile}': {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.Warn($"[Lumina] Failed while cleaning up stale migration temp files: {ex.Message}");
             }
         }
 

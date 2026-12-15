@@ -3059,6 +3059,9 @@ ${translatedHtml}
 
         toggleClassIfChanged(gridRoot, "lumina-native-grid", true);
 
+        const bannerStatusSelector =
+            '[data-id="UpdateNoticeStatus"], [id$="UpdateNoticeStatus"], [data-property="UpdateNoticeStatus"], ' +
+            '[data-id="OperationFeedbackStatus"], [id$="OperationFeedbackStatus"], [data-property="OperationFeedbackStatus"]';
         const visibleEntries = [];
         let firstCaptionMarked = false;
 
@@ -3077,8 +3080,7 @@ ${translatedHtml}
             toggleClassIfChanged(child, "lumina-native-status", kind === "status");
             const isBannerStatus =
                 kind === "status" &&
-                (child.matches('[data-id="UpdateNoticeStatus"], [data-id="OperationFeedbackStatus"]') ||
-                    !!child.querySelector('[data-id="UpdateNoticeStatus"], [data-id="OperationFeedbackStatus"]'));
+                (child.matches(bannerStatusSelector) || !!child.querySelector(bannerStatusSelector));
             const isFirstCap = kind === "caption" && !firstCaptionMarked && idx <= 2;
             toggleClassIfChanged(child, "lumina-first-section", isFirstCap);
             if (kind === "caption") firstCaptionMarked = true;

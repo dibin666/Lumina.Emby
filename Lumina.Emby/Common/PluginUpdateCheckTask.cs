@@ -29,6 +29,14 @@ namespace Lumina.Emby.Common
                 return;
             }
 
+            var cfg = Plugin.Instance?.ConfigStore?.Current;
+            if (cfg != null && !cfg.EnableAutoUpdateCheck)
+            {
+                Plugin.Instance?.Logger?.Info("[Lumina] Skipping scheduled update check because EnableAutoUpdateCheck is disabled.");
+                progress?.Report(100);
+                return;
+            }
+
             progress?.Report(10);
 
             EventHandler<PluginUpdateSnapshot> onStatusChanged = null;
@@ -55,7 +63,6 @@ namespace Lumina.Emby.Common
 
             try
             {
-                var cfg = Plugin.Instance?.ConfigStore?.Current;
                 var allowAutoInstall = cfg?.AutoInstallUpdates ?? false;
                 await svc.CheckForUpdatesAsync(
                     manual: false,
