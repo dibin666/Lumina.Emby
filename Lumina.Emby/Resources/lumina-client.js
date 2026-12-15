@@ -28,96 +28,31 @@
         );
 
     const ICONS = {
-        play: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>',
-        stop: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 6h12v12H6z"/></svg>',
-        translate: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.87 15.07l-2.54-2.51.03-.03A17.52 17.52 0 0014.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>',
-        search: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>',
-        refresh: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0012 4a8 8 0 108 8h-2a6 6 0 11-1.76-4.24L13 11h7V4l-2.35 2.35z"/></svg>',
-        trash: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 19a2 2 0 002 2h8a2 2 0 002-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
         close: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
-        prev: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>',
-        next: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>',
-        check: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>',
-        list: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>'
+        check: '<svg class="lumina-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'
     };
 
     // ==================== 2. Localization (zh-CN / zh-TW, Auto from Emby) ====================
     const I18N = {
         "zh-CN": {
             menuTranslate: "翻译字幕 (Lumina)",
-            dashIntroTitle: "片头片尾探测",
-            dashSubTitle: "AI 字幕翻译",
-            dashSearchTitle: "中文搜索",
-            dashReady: "就绪",
-            dashIdle: "空闲",
-            dashTranslating: "翻译中",
-            dashIndexing: "索引中",
-            dashAutoCount: "自动 {0} 部",
-            btnStartIntro: "开始探测",
-            btnStopIntro: "停止探测",
-            btnStarting: "启动中...",
-            btnStopping: "停止中...",
-            btnAutoSub: "自动翻译",
-            btnRebuildSearch: "重建索引",
-            btnRefresh: "刷新",
             btnClose: "关闭",
-            btnResetFilter: "清空筛选",
-            dashAllLibs: "全部媒体库",
-            dashSearchPlaceholder: "筛选剧集名称...",
-            dashNoMatch: "未找到匹配的剧集",
-            perPageAuto: "自适应",
-            perPageAutoVal: "自适应 ({0}/页)",
-            logSummaryCount: "共 {0} 条 · 第 {1}/{2} 页",
-            logPerPage: "{0} 条/页",
             btnStartTranslate: "开始翻译",
             btnSubmitting: "提交中...",
-            btnTranslating: "翻译中...",
-            btnTranslateAll: "翻译全剧",
-            btnTranslateSub: "翻译字幕",
-            btnEpDetail: "单集详情",
-            btnPrev: "上一页",
-            btnNext: "下一页",
-            btnQuery: "查询",
-            btnClearLogs: "清空日志",
             activeConnecting: "正在连接状态...",
             activeIdle: "当前无正在处理的任务",
-            activeRunning: "正在处理（{0} 项）",
             activeElapsed: "已用 {0}s",
             activeElapsedMin: "已用 {0}m{1}s",
             activeStateQueued: "排队中",
             activeBatchProgress: "批次 {0}/{1} · {2}/{3} 条",
             activeLinesProgress: "已译 {0}/{1} 条",
             subSettingsLiveTitle: "后台翻译进度",
-            loadingShelves: "正在加载媒体库...",
-            emptyShelves: "暂无剧集媒体库",
-            loadDashErr: "加载失败：{0}",
-            libStats: "{0} 部 · 已解析 {1}/{2} 集 · 片头 {3} / 片尾 {4} · 已译 {5}",
-            pageLabel: "第 {0}/{1} 页",
-            perPage: "{0}/页",
-            pageSizeTitle: "每页数量",
-            cardIntroMeta: "已解析 {0}/{1} · 片头 {2} / 片尾 {3}",
-            cardSubBoth: "字幕 {0}（外挂 {1}/内嵌 {2}）· 已译 {3}",
-            cardSubEmb: "内嵌字幕 {0} · 已译 {1}",
-            cardSubExt: "外挂字幕 {0} · 已译 {1}",
-            autoOn: "自动翻译：开",
-            autoOff: "自动翻译：关",
-            toggleAutoErr: "切换失败：{0}",
-            opErr: "操作失败：{0}",
-            toastIntroStart: "已开始片头片尾探测",
-            toastIntroStop: "已请求停止探测",
-            toastAutoSub: "已启动自动翻译扫描",
-            toastRebuild: "已开始重建索引",
-            toastSeriesQueued: "已加入 {0} 个单集翻译任务",
-            toastSeriesEmpty: "暂无可翻译的文本字幕",
-            toastSeriesErr: "启动失败：{0}",
+            activeSubSummary: "运行 {0} · 排队 {1} · 已完成 {2} · 失败 {3}",
             toastSubQueued: "已转入后台翻译：{0}，可在仪表盘查看进度",
             toastSubDone: "后台翻译完成：{0}",
             toastSubFail: "后台翻译失败：{0}",
             toastSubSkipped: "后台翻译已跳过：{0}",
             toastSubCancelled: "后台翻译已取消：{0}",
-            activeSubSummary: "运行 {0} · 排队 {1} · 已完成 {2} · 失败 {3}",
-            toastLogsCleared: "日志已清空",
-            toastLogsClearErr: "清空失败：{0}",
             subModalTitle: "字幕翻译",
             subModalLoading: "正在加载字幕轨道...",
             subModalBgRunning: "当前有后台翻译任务进行中",
@@ -134,134 +69,34 @@
             subModalExa: "启用 Exa 术语搜索",
             subModalOverwrite: "覆盖已有译文",
             subModalLoadErr: "加载失败：{0}",
-            subModalDone: "翻译完成{0}，已刷新字幕轨道。",
             subModalFail: "翻译失败{0}",
             subModalStartFail: "启动失败",
             subOriginExt: "外挂",
             subOriginEmb: "内嵌",
-            subSteps: ["解析字幕", "术语搜索", "AI 翻译", "写入字幕"],
-            serModalTitle: "单集详情",
-            serModalLoading: "正在加载单集...",
-            serModalSummary: "共 {0} 集 · 自动翻译：{1}",
-            serModalAutoOn: "已开启",
-            serModalAutoOff: "未开启",
-            serModalSrcAuto: "源语言：自动",
-            serModalEmpty: "暂无单集",
-            serModalNoSubTip: "无可翻译文本字幕",
-            serModalLoadErr: "加载失败：{0}",
-            epSubBoth: "字幕 {0}（外挂 {1}/内嵌 {2}）",
-            epSubEmb: "内嵌 {0}",
-            epSubExt: "外挂 {0}",
-            epTranslated: "已译 {0}",
-            logCatAll: "全部模块",
-            logCatIntro: "片头片尾",
-            logCatSub: "字幕翻译",
-            logCatSearch: "中文搜索",
-            logResAll: "全部结果",
-            logResSuccess: "成功",
-            logResFailed: "失败",
-            logResSkipped: "跳过",
-            logResCancelled: "已取消",
-            logSearchPlaceholder: "搜索剧集、单集或内容...",
-            logConfirmClear: "确认清空全部历史日志？",
-            logLoading: "正在加载日志...",
-            logEmpty: "暂无符合条件的日志",
-            logLoadErr: "加载日志失败：{0}",
-            logPager: "第 {0}/{1} 页（共 {2} 条）",
-            thTime: "时间",
-            thModule: "模块",
-            thTarget: "剧集 / 单集",
-            thContent: "内容",
-            thResult: "结果",
-            thDuration: "耗时",
             testPending: "正在测试连接...",
             testOk: "连接成功",
             testFail: "连接失败",
-            testErrPrefix: "测试失败：",
-            langJa: "日语 (ja)",
-            langEn: "英语 (en)",
-            langKo: "韩语 (ko)",
-            langZhTw: "繁体中文 (zh-TW)",
-            langZhCn: "简体中文 (zh-CN)",
-            langFr: "法语 (fr)",
-            langDe: "德语 (de)",
-            langEs: "西班牙语 (es)"
+            testErrPrefix: "测试失败："
         },
         "zh-TW": {
             menuTranslate: "翻譯字幕 (Lumina)",
-            dashIntroTitle: "片頭片尾偵測",
-            dashSubTitle: "AI 字幕翻譯",
-            dashSearchTitle: "中文搜尋",
-            dashReady: "就緒",
-            dashIdle: "閒置",
-            dashTranslating: "翻譯中",
-            dashIndexing: "索引中",
-            dashAutoCount: "自動 {0} 部",
-            btnStartIntro: "開始偵測",
-            btnStopIntro: "停止偵測",
-            btnStarting: "啟動中...",
-            btnStopping: "停止中...",
-            btnAutoSub: "自動翻譯",
-            btnRebuildSearch: "重建索引",
-            btnRefresh: "重新整理",
             btnClose: "關閉",
-            btnResetFilter: "清空篩選",
-            dashAllLibs: "全部媒體庫",
-            dashSearchPlaceholder: "篩選劇集名稱...",
-            dashNoMatch: "未找到符合的劇集",
-            perPageAuto: "自適應",
-            perPageAutoVal: "自適應 ({0}/頁)",
-            logSummaryCount: "共 {0} 筆 · 第 {1}/{2} 頁",
-            logPerPage: "{0} 筆/頁",
             btnStartTranslate: "開始翻譯",
             btnSubmitting: "提交中...",
-            btnTranslating: "翻譯中...",
-            btnTranslateAll: "翻譯全劇",
-            btnTranslateSub: "翻譯字幕",
-            btnEpDetail: "單集詳情",
-            btnPrev: "上一頁",
-            btnNext: "下一頁",
-            btnQuery: "查詢",
-            btnClearLogs: "清空記錄",
             activeConnecting: "正在連線狀態...",
             activeIdle: "目前無正在處理的工作",
-            activeRunning: "正在處理（{0} 項）",
             activeElapsed: "已用 {0}s",
             activeElapsedMin: "已用 {0}m{1}s",
             activeStateQueued: "排隊中",
             activeBatchProgress: "批次 {0}/{1} · {2}/{3} 筆",
             activeLinesProgress: "已譯 {0}/{1} 筆",
             subSettingsLiveTitle: "背景翻譯進度",
-            loadingShelves: "正在載入媒體庫...",
-            emptyShelves: "暫無劇集媒體庫",
-            loadDashErr: "載入失敗：{0}",
-            libStats: "{0} 部 · 已解析 {1}/{2} 集 · 片頭 {3} / 片尾 {4} · 已譯 {5}",
-            pageLabel: "第 {0}/{1} 頁",
-            perPage: "{0}/頁",
-            pageSizeTitle: "每頁數量",
-            cardIntroMeta: "已解析 {0}/{1} · 片頭 {2} / 片尾 {3}",
-            cardSubBoth: "字幕 {0}（外掛 {1}/內嵌 {2}）· 已譯 {3}",
-            cardSubEmb: "內嵌字幕 {0} · 已譯 {1}",
-            cardSubExt: "外掛字幕 {0} · 已譯 {1}",
-            autoOn: "自動翻譯：開",
-            autoOff: "自動翻譯：關",
-            toggleAutoErr: "切換失敗：{0}",
-            opErr: "操作失敗：{0}",
-            toastIntroStart: "已開始片頭片尾偵測",
-            toastIntroStop: "已請求停止偵測",
-            toastAutoSub: "已啟動自動翻譯掃描",
-            toastRebuild: "已開始重建索引",
-            toastSeriesQueued: "已加入 {0} 個單集翻譯工作",
-            toastSeriesEmpty: "暫無可翻譯的文字字幕",
-            toastSeriesErr: "啟動失敗：{0}",
+            activeSubSummary: "執行 {0} · 排隊 {1} · 已完成 {2} · 失敗 {3}",
             toastSubQueued: "已轉入背景翻譯：{0}，可在儀表板檢視進度",
             toastSubDone: "背景翻譯完成：{0}",
             toastSubFail: "背景翻譯失敗：{0}",
             toastSubSkipped: "背景翻譯已略過：{0}",
             toastSubCancelled: "背景翻譯已取消：{0}",
-            activeSubSummary: "執行 {0} · 排隊 {1} · 已完成 {2} · 失敗 {3}",
-            toastLogsCleared: "記錄已清空",
-            toastLogsClearErr: "清空失敗：{0}",
             subModalTitle: "字幕翻譯",
             subModalLoading: "正在載入字幕軌道...",
             subModalBgRunning: "目前有背景翻譯工作進行中",
@@ -278,73 +113,152 @@
             subModalExa: "啟用 Exa 術語搜尋",
             subModalOverwrite: "覆蓋已有譯文",
             subModalLoadErr: "載入失敗：{0}",
-            subModalDone: "翻譯完成{0}，已重新整理字幕軌道。",
             subModalFail: "翻譯失敗{0}",
             subModalStartFail: "啟動失敗",
             subOriginExt: "外掛",
             subOriginEmb: "內嵌",
-            subSteps: ["解析字幕", "術語搜尋", "AI 翻譯", "寫入字幕"],
-            serModalTitle: "單集詳情",
-            serModalLoading: "正在載入單集...",
-            serModalSummary: "共 {0} 集 · 自動翻譯：{1}",
-            serModalAutoOn: "已開啟",
-            serModalAutoOff: "未開啟",
-            serModalSrcAuto: "來源語言：自動",
-            serModalEmpty: "暫無單集",
-            serModalNoSubTip: "無可翻譯文字字幕",
-            serModalLoadErr: "載入失敗：{0}",
-            epSubBoth: "字幕 {0}（外掛 {1}/內嵌 {2}）",
-            epSubEmb: "內嵌 {0}",
-            epSubExt: "外掛 {0}",
-            epTranslated: "已譯 {0}",
-            logCatAll: "全部模組",
-            logCatIntro: "片頭片尾",
-            logCatSub: "字幕翻譯",
-            logCatSearch: "中文搜尋",
-            logResAll: "全部結果",
-            logResSuccess: "成功",
-            logResFailed: "失敗",
-            logResSkipped: "略過",
-            logResCancelled: "已取消",
-            logSearchPlaceholder: "搜尋劇集、單集或內容...",
-            logConfirmClear: "確認清空全部歷史記錄？",
-            logLoading: "正在載入記錄...",
-            logEmpty: "暫無符合條件的記錄",
-            logLoadErr: "載入記錄失敗：{0}",
-            logPager: "第 {0}/{1} 頁（共 {2} 筆）",
-            thTime: "時間",
-            thModule: "模組",
-            thTarget: "劇集 / 單集",
-            thContent: "內容",
-            thResult: "結果",
-            thDuration: "耗時",
             testPending: "正在測試連線...",
             testOk: "連線成功",
             testFail: "連線失敗",
-            testErrPrefix: "測試失敗：",
-            langJa: "日語 (ja)",
-            langEn: "英語 (en)",
-            langKo: "韓語 (ko)",
-            langZhTw: "繁體中文 (zh-TW)",
-            langZhCn: "簡體中文 (zh-CN)",
-            langFr: "法語 (fr)",
-            langDe: "德語 (de)",
-            langEs: "西班牙語 (es)"
+            testErrPrefix: "測試失敗："
         }
     };
 
-    // Exact bidirectional dictionary for Emby GenericUI tabs & settings forms
+    // Exact bidirectional dictionary for Emby GenericUI tabs, pages, dialogs & settings forms
     const GENERIC_PAIRS = [
+        // Tabs & Menu Entries
         ["仪表盘", "儀表板"],
         ["字幕翻译", "字幕翻譯"],
         ["处理日志", "處理記錄"],
         ["中文搜索", "中文搜尋"],
         ["片头片尾", "片頭片尾"],
+        ["字幕翻译助手", "字幕翻譯助手"],
+        ["AI 字幕翻译助手", "AI 字幕翻譯助手"],
         ["查看探测、翻译与搜索状态。", "檢視偵測、翻譯與搜尋狀態。"],
         ["配置大模型接口与字幕翻译规则。", "設定大模型介面與字幕翻譯規則。"],
         ["查看探测、翻译与搜索的执行记录。", "檢視偵測、翻譯與搜尋的執行記錄。"],
         ["增强中文分词、简繁、拼音、粤拼与双拼搜索。", "增強中文分詞、簡繁、拼音、粵拼與雙拼搜尋。"],
         ["接管 Emby 内置探测，多线程识别片头与片尾。", "接管 Emby 內建偵測，多執行緒辨識片頭與片尾。"],
+
+        // Dashboard
+        ["片头片尾探测", "片頭片尾偵測"],
+        ["AI 字幕翻译", "AI 字幕翻譯"],
+        ["中文搜索索引", "中文搜尋索引"],
+        ["探测进度", "偵測進度"],
+        ["正在处理", "正在處理"],
+        ["当前任务", "目前工作"],
+        ["停止探测", "停止偵測"],
+        ["刷新", "重新整理"],
+        ["媒体库概览", "媒體庫概覽"],
+        ["媒体库概览 · 后台更新中...", "媒體庫概覽 · 背景更新中..."],
+        ["媒体库进度", "媒體庫進度"],
+        ["剧集进度", "劇集進度"],
+        ["媒体库", "媒體庫"],
+        ["全部媒体库", "全部媒體庫"],
+        ["搜索剧集", "搜尋劇集"],
+        ["按剧集名称或媒体库筛选（支持简繁匹配）。", "依劇集名稱或媒體庫篩選（支援簡繁符合）。"],
+        ["筛选剧集", "篩選劇集"],
+        ["清空搜索", "清空搜尋"],
+        ["每页剧集数", "每頁劇集數"],
+        ["6 部/页", "6 部/頁"],
+        ["12 部/页", "12 部/頁"],
+        ["20 部/页", "20 部/頁"],
+        ["30 部/页", "30 部/頁"],
+        ["上一页", "上一頁"],
+        ["下一页", "下一頁"],
+        ["剧集列表", "劇集清單"],
+        ["展开单集", "展開單集"],
+        ["收起单集", "收合單集"],
+        ["单集详情", "單集詳情"],
+        ["翻译全剧", "翻譯全劇"],
+        ["自动翻译：开", "自動翻譯：開"],
+        ["自动翻译：关", "自動翻譯：關"],
+        ["未启用", "未啟用"],
+        ["未构建", "未建置"],
+        ["正在加载媒体库概览...", "正在載入媒體庫概覽..."],
+        ["正在后台统计剧集、片头片尾与字幕数据，完成后将自动刷新。", "正在背景統計劇集、片頭片尾與字幕資料，完成後將自動重新整理。"],
+        ["正在加载剧集列表...", "正在載入劇集清單..."],
+        ["媒体库统计完成后将自动展示剧集进度。", "媒體庫統計完成後將自動顯示劇集進度。"],
+        ["暂无剧集媒体库", "暫無劇集媒體庫"],
+        ["当前未检测到包含剧集的媒体库，请点击刷新重试。", "目前未偵測到包含劇集的媒體庫，請點擊重新整理重試。"],
+        ["未找到匹配的剧集", "未找到符合的劇集"],
+        ["请尝试切换媒体库或清空搜索关键词。", "請嘗試切換媒體庫或清空搜尋關鍵字。"],
+        ["无文本字幕", "無文字字幕"],
+        ["排队中", "排隊中"],
+
+        // Logs
+        ["日志概览", "記錄概覽"],
+        ["暂无记录", "暫無記錄"],
+        ["日志服务未就绪", "記錄服務未就緒"],
+        ["历史日志已清空", "歷史記錄已清空"],
+        ["模块", "模組"],
+        ["全部模块", "全部模組"],
+        ["系统", "系統"],
+        ["结果", "結果"],
+        ["全部结果", "全部結果"],
+        ["失败", "失敗"],
+        ["跳过", "略過"],
+        ["关键词", "關鍵字"],
+        ["搜索剧集名、单集、媒体库或日志详情。", "搜尋劇集名、單集、媒體庫或記錄詳情。"],
+        ["每页条数", "每頁筆數"],
+        ["15 条/页", "15 筆/頁"],
+        ["30 条/页", "30 筆/頁"],
+        ["50 条/页", "50 筆/頁"],
+        ["查询", "查詢"],
+        ["清空筛选", "清空篩選"],
+        ["清空日志", "清空記錄"],
+        ["确认清空全部历史日志？", "確認清空全部歷史記錄？"],
+        ["记录列表", "記錄清單"],
+        ["任务执行后将自动记录在此。", "工作執行後將自動記錄在此。"],
+        ["暂无符合条件的日志", "暫無符合條件的記錄"],
+        ["请尝试调整模块、结果或关键词筛选条件。", "請嘗試調整模組、結果或關鍵字篩選條件。"],
+
+        // User Subtitle Helper & Native Dialogs
+        ["搜索您有权限访问的剧集、单集或电影，在原生客户端中直接提交 AI 字幕翻译。", "搜尋您有權限存取的劇集、單集或電影，在原生用戶端中直接提交 AI 字幕翻譯。"],
+        ["就绪 · 输入关键词搜索剧集/电影，或从下方列表直接选择。", "就緒 · 輸入關鍵字搜尋劇集/電影，或從下方清單直接選擇。"],
+        ["管理员尚未启用全局字幕翻译功能。", "管理員尚未啟用全域字幕翻譯功能。"],
+        ["操作反馈", "操作回饋"],
+        ["操作结果", "操作結果"],
+        ["正在进行的翻译任务", "正在進行的翻譯工作"],
+        ["进行中任务", "進行中工作"],
+        ["查找剧集与电影", "尋找劇集與電影"],
+        ["搜索关键词", "搜尋關鍵字"],
+        ["支持中文分词、简繁、拼音、粤拼与英文标题；留空显示最近添加的媒体。", "支援中文分詞、簡繁、拼音、粵拼與英文標題；留空顯示最近加入的媒體。"],
+        ["搜索", "搜尋"],
+        ["媒体列表", "媒體清單"],
+        ["选择单集", "選擇單集"],
+        ["翻译字幕", "翻譯字幕"],
+        ["暂无可浏览媒体", "暫無可瀏覽媒體"],
+        ["当前账号暂无可访问的剧集或电影。", "目前帳號暫無可存取的劇集或電影。"],
+        ["未找到匹配媒体", "未找到符合的媒體"],
+        ["请尝试更换关键词，或点击「清空」浏览最近添加的媒体。", "請嘗試更換關鍵字，或點擊「清空」瀏覽最近加入的媒體。"],
+        ["点击「选择单集」查看各集字幕并翻译", "點擊「選擇單集」檢視各集字幕並翻譯"],
+        ["翻译中", "翻譯中"],
+        ["剧集单集详情", "劇集單集詳情"],
+        ["查看片头片尾标记、文本字幕轨道，并直接触发单集或全剧字幕翻译。", "檢視片頭片尾標記、文字字幕軌道，並直接觸發單集或全劇字幕翻譯。"],
+        ["剧集概览", "劇集概覽"],
+        ["开启自动翻译", "開啟自動翻譯"],
+        ["关闭自动翻译", "關閉自動翻譯"],
+        ["单集列表", "單集清單"],
+        ["无可用文本字幕", "無可用文字字幕"],
+        ["暂无单集", "暫無單集"],
+        ["未在该剧集中找到可访问的单集。", "未在該劇集中找到可存取的單集。"],
+        ["无字幕", "無字幕"],
+        ["选择要翻译的外挂或内嵌文本字幕轨道，并设置目标语言与输出样式。", "選擇要翻譯的外掛或內嵌文字字幕軌道，並設定目標語言與輸出樣式。"],
+        ["媒体信息", "媒體資訊"],
+        ["正在进行的任务", "正在進行的工作"],
+        ["已有译文字幕", "已有譯文字幕"],
+        ["筛选源字幕语言", "篩選來源字幕語言"],
+        ["按语言筛选下方字幕轨道列表。", "依語言篩選下方字幕軌道清單。"],
+        ["源字幕轨道", "來源字幕軌道"],
+        ["支持外挂与内嵌文本字幕（ASS / SRT / VTT 等）。", "支援外掛與內嵌文字字幕（ASS / SRT / VTT 等）。"],
+        ["-- 当前筛选下无可用文本字幕 --", "-- 目前篩選下無可用文字字幕 --"],
+        ["启用 Exa 术语搜索", "啟用 Exa 術語搜尋"],
+        ["翻译前检索剧集人物与专有名词，提升译名准确度。", "翻譯前檢索劇集人物與專有名詞，提升譯名準確度。"],
+        ["覆盖已有译文字幕", "覆蓋已有譯文字幕"],
+        ["关闭时若同目标译文已存在将自动跳过。", "關閉時若同目標譯文已存在將自動略過。"],
+
+        // Subtitle Settings
         ["启用字幕翻译", "啟用字幕翻譯"],
         ["关闭后暂停所有自动翻译任务。", "關閉後暫停所有自動翻譯工作。"],
         ["翻译接口", "翻譯介面"],
@@ -419,6 +333,8 @@
         ["自动选择外挂或内嵌字幕", "自動選擇外掛或內嵌字幕"],
         ["开始翻译", "開始翻譯"],
         ["运行状态", "執行狀態"],
+
+        // Search Settings
         ["启用中文搜索", "啟用中文搜尋"],
         ["简繁互搜", "簡繁互搜"],
         ["简繁体可互相匹配。", "簡繁體可互相符合。"],
@@ -450,6 +366,8 @@
         ["音乐人", "音樂人"],
         ["索引状态", "索引狀態"],
         ["重建搜索索引", "重建搜尋索引"],
+
+        // IntroSkip Settings
         ["接管内置探测", "接管內建偵測"],
         ["替代 Emby 原生片头片尾探测任务。", "替代 Emby 原生片頭片尾偵測工作。"],
         ["并发线程数", "並行執行緒數"],
@@ -477,7 +395,8 @@
         ["开始探测", "開始偵測"],
         ["清空指纹缓存", "清空指紋快取"],
         ["确认清空音频指纹缓存？", "確認清空音訊指紋快取？"],
-        ["AI 字幕翻译", "AI 字幕翻譯"],
+
+        // Common Tokens & Languages
         ["就绪", "就緒"],
         ["空闲", "閒置"],
         ["外挂", "外掛"],
@@ -499,6 +418,16 @@
         CN_TO_TW.set(cn, tw);
         TW_TO_CN.set(tw, cn);
     });
+
+    const TAB_LOCALIZE_NAMES = new Set([
+        "仪表盘", "儀表板",
+        "字幕翻译", "字幕翻譯",
+        "处理日志", "處理記錄",
+        "中文搜索", "中文搜尋",
+        "片头片尾", "片頭片尾",
+        "字幕翻译助手", "字幕翻譯助手",
+        "AI 字幕翻译助手", "AI 字幕翻譯助手"
+    ]);
 
     let embyUserSettings = null;
     let embyGlobalize = null;
@@ -600,26 +529,10 @@
 
     function onLanguageChanged() {
         localizePluginTabs();
-        if (dashState.mountedEl && isVisible(dashState.mountedEl)) {
-            renderDashboardSkeleton(dashState.mountedEl);
-            if (dashState.cachedData && dashState.cachedClient) {
-                renderDashboardSummary(dashState.mountedEl, g(dashState.cachedData, "summary", {}));
-                renderDashboardShelvesLocal(
-                    dashState.mountedEl,
-                    dashState.cachedClient,
-                    g(dashState.cachedData, "libraries", []) || []
-                );
-            }
-            refreshDashboardData(false);
-            refreshDashboardActive();
-            scheduleViewportResync();
+        if (subtitleSettingsState.root && isVisible(subtitleSettingsState.root)) {
+            renderSubtitleSettingsProgress();
         }
-        if (logsState.mountedEl && isVisible(logsState.mountedEl)) {
-            renderLogsSkeleton(logsState.mountedEl);
-            refreshLogsData();
-            scheduleViewportResync();
-        }
-        scheduleDetect();
+        scheduleDetect(true);
     }
 
     function mapGenericText(text, targetLang) {
@@ -656,18 +569,25 @@
             ".fieldDescription",
             ".sectionTitle",
             ".captionItem",
+            ".listLabel",
             "label",
             "option",
             "button",
+            ".emby-button-foreground",
+            ".button-text",
             ".checkboxLabel",
             ".inputLabel",
             ".selectLabel",
+            ".statusText",
+            ".itemTag",
+            ".tagItem",
+            ".listItemTag",
             "h2",
             "h3",
             ".listItemBodyText"
         ];
         container.querySelectorAll(selectors.join(",")).forEach((el) => {
-            if (el.closest("#lumina-dashboard-root, #lumina-logs-root, #lumina-subtitle-active")) return;
+            if (el.closest("#lumina-subtitle-active")) return;
             localizeElementText(el, lang);
         });
     }
@@ -676,13 +596,7 @@
         const lang = currentLang;
         document.querySelectorAll(".emby-tab-button, .navMenuOptionText, .headerTabs button").forEach((el) => {
             const txt = (el.textContent || "").trim();
-            if (
-                txt === "字幕翻译" || txt === "字幕翻譯" ||
-                txt === "处理日志" || txt === "處理記錄" ||
-                txt === "中文搜索" || txt === "中文搜尋" ||
-                txt === "片头片尾" || txt === "片頭片尾" ||
-                txt === "仪表盘" || txt === "儀表板"
-            ) {
+            if (TAB_LOCALIZE_NAMES.has(txt)) {
                 const target = el.querySelector(".emby-button-foreground") || el;
                 localizeElementText(target, lang);
             }
@@ -718,14 +632,6 @@
         if (b < 1024) return b + " B";
         if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KB";
         return (b / (1024 * 1024)).toFixed(2) + " MB";
-    };
-
-    const fmtDuration = (ms) => {
-        const n = Number(ms) || 0;
-        if (n <= 0) return "-";
-        if (n < 1000) return n + "ms";
-        const s = n / 1000;
-        return s < 60 ? s.toFixed(1) + "s" : Math.floor(s / 60) + "m" + Math.round(s % 60) + "s";
     };
 
     let cachedApiClient = null;
@@ -1003,7 +909,7 @@
         });
     }
 
-    // ==================== 4. Theme Detection & Emby-Aligned 3-Color Styles ====================
+    // ==================== 4. Theme Detection & Scoped Emby-Aligned Styles ====================
     function isLightTheme() {
         try {
             const candidates = [
@@ -1037,7 +943,7 @@
     function syncAllThemeClasses() {
         const light = isLightTheme();
         document
-            .querySelectorAll(".lumina-root, .lumina-modal-backdrop, .lumina-toast, .lumina-inline-test-res, .lumina-settings-shell")
+            .querySelectorAll(".lumina-root, .lumina-modal-backdrop, .lumina-toast, .lumina-inline-test-res, .lumina-settings-shell, .lumina-native-shell")
             .forEach((el) => {
                 if (el.classList.contains("lumina-light") !== light) {
                     el.classList.toggle("lumina-light", light);
@@ -1052,30 +958,44 @@
         style.textContent = `
 :root{
   --lm-font:"Noto Sans SC","Noto Sans TC","PingFang SC","PingFang TC","Microsoft YaHei","Microsoft JhengHei",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  --lm-wide-max:1360px;
+  --lm-wide-max:1240px;
   --lm-settings-max:1040px;
 }
-.lumina-genericui-hidden{display:none!important}
 
-/* ==================== Frame-0 Zero-Flash Pre-Paint Rules (Active Before JS Runs) ==================== */
-/* 1. Immediately hide fallback GenericUI forms on Dashboard & Logs so raw form never flashes */
-form:has([data-data1="StopIntroDetection"]),
-form:has([data-data1="DashboardNextPage"]),
-form:has([data-data1="ClearLogs"]),
-form:has([data-data1="FilterLogs"]),
-form:has([data-data1="LogsNextPage"]){
-  display:none!important;
+/* ==================== Frame-0 Zero-Flash Layout Framing (Strictly Scoped to Lumina) ==================== */
+/* 1. Wide shared native pages (Dashboard, Logs, User Subtitle Helper): keep native scrolling & visible form, unlock wide centered width from Frame 0 */
+:where(.scrollSlider,.scrollSliderY):has(.tabContent:not(.hide) :is([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="StartIntroDetection"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[data-data1="LogsNextPage"],[data-data1="ResetLogsFilter"],[data-data1="UserSubSearch"],[data-data1="UserSubClear"],[data-data1="UserSubRefresh"])),
+:where(.page,.view):not(.hide):not(:has(.tabContent)) :where(.scrollSlider,.scrollSliderY):has(:is([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="StartIntroDetection"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[data-data1="LogsNextPage"],[data-data1="ResetLogsFilter"],[data-data1="UserSubSearch"],[data-data1="UserSubClear"],[data-data1="UserSubRefresh"])){
+  max-width:none!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+}
+:where(.tabContent,.view,.page):not(.hide):not(.dialog):not(.formDialog):has([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="StartIntroDetection"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[data-data1="LogsNextPage"],[data-data1="ResetLogsFilter"],[data-data1="UserSubSearch"],[data-data1="UserSubClear"],[data-data1="UserSubRefresh"]) :where(.readOnlyContent,.mainContentParent,.mainContent){
+  max-width:none!important;
+  width:100%!important;
+  min-width:0!important;
+  margin-left:0!important;
+  margin-right:0!important;
+  box-sizing:border-box!important;
+}
+:where(.tabContent,.view,.page):not(.hide):not(.dialog):not(.formDialog):has([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="StartIntroDetection"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[data-data1="LogsNextPage"],[data-data1="ResetLogsFilter"],[data-data1="UserSubSearch"],[data-data1="UserSubClear"],[data-data1="UserSubRefresh"]) :where(.mainSubTitle,.editorDescription,form){
+  max-width:var(--lm-wide-max)!important;
+  width:100%!important;
+  margin-left:auto!important;
+  margin-right:auto!important;
+  box-sizing:border-box!important;
 }
 
-/* 2. Immediately suppress outer Emby scroller on any Lumina tab to prevent scrollbar flash */
-:where([is="emby-scroller"],.scrollFrameY):has([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"],[id="lumina-dashboard-root"],[id="lumina-logs-root"]){
+/* 2. Settings tabs (Subtitle, Search, IntroSkip): bounded internal scroll + centered 1040px width from Frame 0 (never matches .hide tabs) */
+:where([is="emby-scroller"],.scrollFrameY):has(.tabContent:not(.hide) :is([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"])),
+.tabContent:not(.hide) :where([is="emby-scroller"],.scrollFrameY):has(:is([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"])),
+:where(.page,.view):not(.hide):not(:has(.tabContent)) :where([is="emby-scroller"],.scrollFrameY):has(:is([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"])){
   overflow:hidden!important;
   overflow-y:hidden!important;
   overflow-x:hidden!important;
 }
-
-/* 3. Immediately unlock Emby's narrow intermediate wrappers inside scrollSlider at 0ms */
-:where(.scrollSlider,.scrollSliderY):has([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"],[id="lumina-dashboard-root"],[id="lumina-logs-root"]){
+:where(.scrollSlider,.scrollSliderY):has(.tabContent:not(.hide) :is([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"])),
+.tabContent:not(.hide) :where(.scrollSlider,.scrollSliderY):has(:is([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"])){
   max-width:none!important;
   width:100%!important;
   box-sizing:border-box!important;
@@ -1084,8 +1004,8 @@ form:has([data-data1="LogsNextPage"]){
   min-height:0!important;
   height:auto!important;
 }
-:where(.scrollSlider,.scrollSliderY):has([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"],[id="lumina-dashboard-root"],[id="lumina-logs-root"]) > :not(.mainSubTitle):not(.editorDescription):not(form):not(.lumina-root):not(.lumina-settings-shell),
-:where(.scrollSlider,.scrollSliderY):has([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"],[id="lumina-dashboard-root"],[id="lumina-logs-root"]) :where(.readOnlyContent,.mainContentParent,.mainContent){
+:where(.scrollSlider,.scrollSliderY):has(.tabContent:not(.hide) :is([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"])) > .tabContent:not(.hide),
+:where(.tabContent,.view,.page):not(.hide):not(.dialog):not(.formDialog):has([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"]) :where(.readOnlyContent,.mainContentParent,.mainContent){
   max-width:none!important;
   width:100%!important;
   min-width:0!important;
@@ -1094,18 +1014,7 @@ form:has([data-data1="LogsNextPage"]){
   align-self:stretch!important;
   box-sizing:border-box!important;
 }
-
-/* 4. Immediately frame Dashboard & Logs at centered ergonomic width (1360px) from Frame 0 */
-:where(.tabContent,.view,.page):has([data-data1="StopIntroDetection"],[data-data1="DashboardNextPage"],[data-data1="ClearLogs"],[data-data1="FilterLogs"],[id="lumina-dashboard-root"],[id="lumina-logs-root"]) :where(.mainSubTitle,.editorDescription){
-  max-width:var(--lm-wide-max)!important;
-  width:100%!important;
-  margin-left:auto!important;
-  margin-right:auto!important;
-  box-sizing:border-box!important;
-}
-
-/* 5. Immediately frame Settings tabs at centered ergonomic width (1040px) from Frame 0 */
-:where(.tabContent,.view,.page):has([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"]) :where(.mainSubTitle,.editorDescription,form){
+:where(.tabContent,.view,.page):not(.hide):not(.dialog):not(.formDialog):has([data-data1="TestSubtitleApi"],[data-id="EnableSubtitleTranslation"],[data-id="EnableChineseSearch"],[data-data1="ClearIntroCache"],[data-id="EnableIntroOutroTakeover"]) :where(.mainSubTitle,.editorDescription,form){
   max-width:var(--lm-settings-max)!important;
   width:100%!important;
   margin-left:auto!important;
@@ -1113,8 +1022,8 @@ form:has([data-data1="LogsNextPage"]){
   box-sizing:border-box!important;
 }
 
-/* Fluid Host Unlocking & Strict Scroll Containment (Scoped only to active Lumina tabs) */
-.lumina-page-host{max-width:none!important;padding-bottom:0!important;box-sizing:border-box!important}
+/* Fluid Host Unlocking (Scoped only to active Lumina tabs/pages) */
+.lumina-page-host{max-width:none!important;box-sizing:border-box!important}
 .lumina-fluid-ancestor{max-width:none!important;width:100%!important;min-width:0!important;flex-basis:auto!important;align-self:stretch!important;box-sizing:border-box!important}
 .lumina-fluid-nomargin{margin-left:0!important;margin-right:0!important}
 .lumina-scroll-locked{overflow:hidden!important;overflow-y:hidden!important;overflow-x:hidden!important;overscroll-behavior:none!important}
@@ -1122,14 +1031,14 @@ form:has([data-data1="LogsNextPage"]){
 .lumina-slider-pad-x{padding-left:clamp(14px,2.2vw,32px)!important;padding-right:clamp(14px,2.2vw,32px)!important}
 .lumina-slider-pad-r{padding-right:clamp(14px,2.2vw,32px)!important}
 .lumina-active-tab .mainSubTitle{margin-top:2px!important;margin-bottom:4px!important;width:100%!important;margin-left:auto!important;margin-right:auto!important;font-family:var(--lm-font)!important;box-sizing:border-box!important}
-.lumina-active-tab .editorDescription{margin-top:0!important;margin-bottom:8px!important;width:100%!important;margin-left:auto!important;margin-right:auto!important;font-family:var(--lm-font)!important;box-sizing:border-box!important}
+.lumina-active-tab .editorDescription{margin-top:0!important;margin-bottom:10px!important;width:100%!important;margin-left:auto!important;margin-right:auto!important;font-family:var(--lm-font)!important;box-sizing:border-box!important}
 .lumina-active-tab.lumina-mode-wide .mainSubTitle,
 .lumina-active-tab.lumina-mode-wide .editorDescription{max-width:var(--lm-wide-max)!important}
 .lumina-active-tab.lumina-mode-settings .mainSubTitle,
 .lumina-active-tab.lumina-mode-settings .editorDescription{max-width:var(--lm-settings-max)!important}
 
 /* Strict 3-Color Palette: 1) Neutral Dark/Light Base  2) Emby Green Accent  3) Soft Coral Red */
-.lumina-root,.lumina-modal-backdrop,.lumina-toast,.lumina-inline-test-res,.lumina-settings-shell{
+.lumina-root,.lumina-modal-backdrop,.lumina-toast,.lumina-inline-test-res,.lumina-settings-shell,.lumina-native-shell{
   --lm-accent:var(--theme-primary-color,#52b54b);
   --lm-accent-text:#7ad374;
   --lm-accent-soft:rgba(82,181,75,.14);
@@ -1139,9 +1048,9 @@ form:has([data-data1="LogsNextPage"]){
   --lm-danger-border:rgba(224,108,101,.38);
   --lm-text:#eceff1;
   --lm-muted:#9aa3ae;
-  --lm-surface:rgba(255,255,255,.04);
+  --lm-surface:rgba(255,255,255,.038);
   --lm-card:#1e2126;
-  --lm-card-hover:#262a30;
+  --lm-card-hover:rgba(255,255,255,.065);
   --lm-modal-bg:#181b20;
   --lm-sticky-bg:rgba(24,27,32,.95);
   --lm-input-bg:#14171b;
@@ -1150,15 +1059,13 @@ form:has([data-data1="LogsNextPage"]){
   --lm-btn-bg:rgba(255,255,255,.07);
   --lm-btn-hover:rgba(255,255,255,.13);
   --lm-bar-bg:rgba(255,255,255,.12);
-  --lm-th-bg:rgba(255,255,255,.04);
-  --lm-th-solid:#1b1e23;
   --lm-poster-bg:#23272e;
   --lm-scroll-thumb:rgba(255,255,255,.22);
   --lm-scroll-thumb-hover:rgba(255,255,255,.38);
   font-family:var(--lm-font);
   font-variant-numeric:tabular-nums;
 }
-.lumina-root.lumina-light,.lumina-modal-backdrop.lumina-light,.lumina-toast.lumina-light,.lumina-inline-test-res.lumina-light,.lumina-settings-shell.lumina-light{
+.lumina-root.lumina-light,.lumina-modal-backdrop.lumina-light,.lumina-toast.lumina-light,.lumina-inline-test-res.lumina-light,.lumina-settings-shell.lumina-light,.lumina-native-shell.lumina-light{
   --lm-accent:var(--theme-primary-color,#52b54b);
   --lm-accent-text:#2e7d32;
   --lm-accent-soft:rgba(46,125,50,.10);
@@ -1168,9 +1075,9 @@ form:has([data-data1="LogsNextPage"]){
   --lm-danger-border:rgba(198,69,62,.32);
   --lm-text:#1f2328;
   --lm-muted:#5f6770;
-  --lm-surface:#f5f7f9;
+  --lm-surface:rgba(0,0,0,.028);
   --lm-card:#ffffff;
-  --lm-card-hover:#eef1f4;
+  --lm-card-hover:rgba(0,0,0,.045);
   --lm-modal-bg:#ffffff;
   --lm-sticky-bg:rgba(255,255,255,.95);
   --lm-input-bg:#ffffff;
@@ -1179,117 +1086,61 @@ form:has([data-data1="LogsNextPage"]){
   --lm-btn-bg:#ffffff;
   --lm-btn-hover:#eceff2;
   --lm-bar-bg:rgba(0,0,0,.10);
-  --lm-th-bg:#f5f7f9;
-  --lm-th-solid:#f1f4f7;
   --lm-poster-bg:#e6eaef;
   --lm-scroll-thumb:rgba(0,0,0,.20);
   --lm-scroll-thumb-hover:rgba(0,0,0,.36);
 }
 
-/* Sleek Thin Scrollbars Strictly Contained Inside Plugin Surfaces */
-.lumina-shell-body,.lumina-table-wrap,.lumina-settings-shell,.lumina-multiselect-grid,.lumina-modal-body,.lumina-root.lumina-shell[data-lm-h="short"]{
+/* Sleek Thin Scrollbars Inside Settings & Modal Surfaces */
+.lumina-settings-shell,.lumina-multiselect-grid,.lumina-modal-body{
   scrollbar-width:thin;
   scrollbar-color:var(--lm-scroll-thumb) transparent;
 }
-.lumina-shell-body::-webkit-scrollbar,.lumina-table-wrap::-webkit-scrollbar,.lumina-settings-shell::-webkit-scrollbar,.lumina-multiselect-grid::-webkit-scrollbar,.lumina-modal-body::-webkit-scrollbar,.lumina-root.lumina-shell[data-lm-h="short"]::-webkit-scrollbar{width:7px;height:7px}
-.lumina-shell-body::-webkit-scrollbar-track,.lumina-table-wrap::-webkit-scrollbar-track,.lumina-settings-shell::-webkit-scrollbar-track,.lumina-multiselect-grid::-webkit-scrollbar-track,.lumina-modal-body::-webkit-scrollbar-track,.lumina-root.lumina-shell[data-lm-h="short"]::-webkit-scrollbar-track{background:transparent}
-.lumina-shell-body::-webkit-scrollbar-thumb,.lumina-table-wrap::-webkit-scrollbar-thumb,.lumina-settings-shell::-webkit-scrollbar-thumb,.lumina-multiselect-grid::-webkit-scrollbar-thumb,.lumina-modal-body::-webkit-scrollbar-thumb,.lumina-root.lumina-shell[data-lm-h="short"]::-webkit-scrollbar-thumb{background:var(--lm-scroll-thumb);border-radius:999px}
-.lumina-shell-body::-webkit-scrollbar-thumb:hover,.lumina-table-wrap::-webkit-scrollbar-thumb:hover,.lumina-settings-shell::-webkit-scrollbar-thumb:hover,.lumina-multiselect-grid::-webkit-scrollbar-thumb:hover,.lumina-modal-body::-webkit-scrollbar-thumb:hover,.lumina-root.lumina-shell[data-lm-h="short"]::-webkit-scrollbar-thumb:hover{background:var(--lm-scroll-thumb-hover)}
+.lumina-settings-shell::-webkit-scrollbar,.lumina-multiselect-grid::-webkit-scrollbar,.lumina-modal-body::-webkit-scrollbar{width:7px;height:7px}
+.lumina-settings-shell::-webkit-scrollbar-track,.lumina-multiselect-grid::-webkit-scrollbar-track,.lumina-modal-body::-webkit-scrollbar-track{background:transparent}
+.lumina-settings-shell::-webkit-scrollbar-thumb,.lumina-multiselect-grid::-webkit-scrollbar-thumb,.lumina-modal-body::-webkit-scrollbar-thumb{background:var(--lm-scroll-thumb);border-radius:999px}
+.lumina-settings-shell::-webkit-scrollbar-thumb:hover,.lumina-multiselect-grid::-webkit-scrollbar-thumb:hover,.lumina-modal-body::-webkit-scrollbar-thumb:hover{background:var(--lm-scroll-thumb-hover)}
 
-/* Viewport-Bounded Plugin Shell (Ergonomic Centered Width + Exact Height + Internal Scroll Only) */
-.lumina-root{color:var(--lm-text);font-size:13px;line-height:1.5;margin:calc(4px + var(--lm-top-offset,0px)) auto 0;padding:0;width:100%;max-width:var(--lm-wide-max);min-width:0;box-sizing:border-box}
-.lumina-root.lumina-shell{
-  height:var(--lm-shell-height,auto);
-  max-height:var(--lm-shell-height,none);
-  display:flex;
-  flex-direction:column;
-  overflow:hidden;
-}
-.lumina-shell-head{flex:0 0 auto;min-width:0}
-.lumina-dash-shell:not([data-lm-h="short"]) .lumina-shell-head{padding-right:11px}
-.lumina-shell-body{
-  flex:1 1 auto;
-  min-height:0;
-  min-width:0;
-  overflow-y:auto;
-  overflow-x:hidden;
-  overscroll-behavior:contain;
-  scrollbar-gutter:stable;
-  padding-right:4px;
-  padding-bottom:8px;
-}
-.lumina-shell-foot{flex:0 0 auto;min-width:0}
-
-/* Short Viewport Height Adaptation: Scroll Whole Shell Inside Plugin Bounds So Chrome Never Cramps Content */
-.lumina-root.lumina-shell[data-lm-h="short"]{
-  overflow-y:auto;
-  overflow-x:hidden;
-  overscroll-behavior:contain;
-  scrollbar-gutter:stable;
-  padding-right:4px;
-}
-.lumina-root.lumina-shell[data-lm-h="short"] .lumina-shell-body{
-  overflow:visible;
-  flex:0 0 auto;
-  padding-right:0;
-}
-.lumina-root.lumina-shell[data-lm-h="short"] .lumina-table-wrap{
-  overflow-y:visible;
-  flex:0 0 auto;
-}
-
+/* Shared Utility Primitives (Subtitle Modal, Toasts & Subtitle Settings Live Progress Strip) */
+.lumina-root{color:var(--lm-text);font-size:13px;line-height:1.5;min-width:0;box-sizing:border-box}
 .lumina-root *,.lumina-modal *{box-sizing:border-box;font-family:var(--lm-font)}
 .lumina-ico{width:15px;height:15px;flex-shrink:0;display:inline-block;vertical-align:middle}
+.lumina-ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* Inline API test result (Settings pages) */
+/* Inline API Test Result (Subtitle Settings Page) */
 .lumina-inline-test-wrap{display:flex!important;align-items:center;gap:10px;flex-wrap:wrap;vertical-align:middle;width:100%}
 .lumina-inline-test-res{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:4px;font-size:12.5px;font-weight:500;line-height:1.4;flex:1 1 240px;max-width:none;min-width:0;word-break:break-word;border:1px solid var(--lm-border);background:var(--lm-surface);color:var(--lm-muted)}
 .lumina-inline-test-res.lumina-tr-ok{background:var(--lm-accent-soft);border-color:var(--lm-accent-border);color:var(--lm-accent-text)}
 .lumina-inline-test-res.lumina-tr-err{background:var(--lm-danger-soft);border-color:var(--lm-danger-border);color:var(--lm-danger)}
 
-/* Toast */
+/* Toast Notifications */
 .lumina-toast{position:fixed;right:20px;bottom:20px;z-index:100050;background:var(--lm-modal-bg);color:var(--lm-text);border:1px solid var(--lm-accent-border);border-left:3px solid var(--lm-accent);border-radius:6px;padding:10px 14px;font-size:13px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.28);max-width:min(380px,calc(100vw - 32px))}
 .lumina-toast.lumina-err{border-color:var(--lm-danger-border);border-left-color:var(--lm-danger);color:var(--lm-danger)}
 
-/* Summary Grid (Fluid Full-Width 3-Col -> Symmetric 2+1 -> 1-Col) */
-.lumina-top-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;width:100%}
-.lumina-stat-card{background:var(--lm-card);border:1px solid var(--lm-border);border-radius:6px;padding:10px 14px;min-width:0}
-.lumina-stat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-weight:600;font-size:13.5px;color:var(--lm-text)}
-.lumina-stat-text{color:var(--lm-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-/* Adaptive Command Bar & Buttons (Emby-Aligned) */
-.lumina-cmd-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:10px;width:100%}
-.lumina-cmd-primary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
-.lumina-cmd-util{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto;min-width:0}
-.lumina-dash-lib-select{min-width:128px;max-width:220px}
-.lumina-dash-search{width:clamp(160px,18vw,280px);min-width:140px}
-
+/* Buttons, Selects & Badges (Used by Subtitle Modal & Progress Cards) */
 .lumina-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 12px;border-radius:4px;border:1px solid var(--lm-border);background:var(--lm-btn-bg);color:var(--lm-text);font-size:12.5px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,filter .15s;white-space:nowrap;flex-shrink:0}
 .lumina-btn:hover:not(:disabled){background:var(--lm-btn-hover);border-color:var(--lm-accent-border)}
 .lumina-btn:focus-visible{outline:2px solid var(--lm-accent);outline-offset:1px}
 .lumina-btn:disabled{opacity:.45;cursor:not-allowed}
 .lumina-btn-primary{background:var(--lm-accent);border-color:var(--lm-accent);color:#fff}
 .lumina-btn-primary:hover:not(:disabled){filter:brightness(1.06);background:var(--lm-accent);border-color:var(--lm-accent);color:#fff}
-.lumina-btn-danger{background:var(--lm-danger-soft);border-color:var(--lm-danger-border);color:var(--lm-danger)}
-.lumina-btn-danger:hover:not(:disabled){background:var(--lm-danger-soft);border-color:var(--lm-danger);color:var(--lm-danger)}
-.lumina-btn-sm{min-height:29px;padding:4px 10px;font-size:12px}
 .lumina-btn-icon{min-height:30px;width:30px;padding:0}
-.lumina-toggle-on{background:var(--lm-accent-soft);border-color:var(--lm-accent-border);color:var(--lm-accent-text)}
-
-/* Badges (Strict 3-color: accent / danger / muted) */
+.lumina-select{min-height:34px;background:var(--lm-input-bg);color:var(--lm-text);border:1px solid var(--lm-border);border-radius:4px;padding:5px 10px;font-size:12.5px;outline:none;max-width:100%}
+.lumina-select-sm{min-height:29px;padding:3px 8px;font-size:12px}
+.lumina-select:focus{border-color:var(--lm-accent)}
+.lumina-select option{background:var(--lm-opt-bg);color:var(--lm-text)}
 .lumina-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:11.5px;font-weight:500;white-space:nowrap;border:1px solid var(--lm-border);background:var(--lm-surface);color:var(--lm-muted)}
 .lumina-b-accent{background:var(--lm-accent-soft);color:var(--lm-accent-text);border-color:var(--lm-accent-border)}
 .lumina-b-danger{background:var(--lm-danger-soft);color:var(--lm-danger);border-color:var(--lm-danger-border)}
+.lumina-empty{padding:28px 16px;text-align:center;color:var(--lm-muted);font-size:13px}
 
-/* Active Tasks Panel */
+/* Active Progress Strip (Subtitle Settings Page) */
 .lumina-active-panel{background:var(--lm-card);border:1px solid var(--lm-border);border-radius:6px;padding:9px 14px;margin-bottom:12px;width:100%}
 .lumina-active-head{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;color:var(--lm-text)}
 .lumina-active-idle{display:flex;align-items:center;gap:8px;color:var(--lm-muted);font-size:12.5px}
 .lumina-dot{width:8px;height:8px;border-radius:50%;background:var(--lm-muted);opacity:.55;flex-shrink:0}
 .lumina-dot-live{background:var(--lm-accent);opacity:1;box-shadow:0 0 0 0 rgba(82,181,75,.6);animation:luminaPulse 1.6s infinite}
-.lumina-dot-danger{background:var(--lm-danger);opacity:1;box-shadow:0 0 0 0 rgba(224,108,101,.6);animation:luminaPulseDanger 1.6s infinite}
 @keyframes luminaPulse{0%{box-shadow:0 0 0 0 rgba(82,181,75,.55)}70%{box-shadow:0 0 0 6px rgba(82,181,75,0)}100%{box-shadow:0 0 0 0 rgba(82,181,75,0)}}
-@keyframes luminaPulseDanger{0%{box-shadow:0 0 0 0 rgba(224,108,101,.55)}70%{box-shadow:0 0 0 6px rgba(224,108,101,0)}100%{box-shadow:0 0 0 0 rgba(224,108,101,0)}}
 .lumina-active-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:10px;margin-top:10px;width:100%}
 .lumina-active-item{display:flex;gap:10px;align-items:flex-start;background:var(--lm-surface);border:1px solid var(--lm-border);border-radius:6px;padding:9px 11px;min-width:0}
 .lumina-mini-poster{width:38px;height:56px;border-radius:4px;object-fit:cover;flex-shrink:0;background:var(--lm-poster-bg)}
@@ -1301,66 +1152,15 @@ form:has([data-data1="LogsNextPage"]){
 .lumina-active-stage{font-size:12px;color:var(--lm-text);margin-top:3px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .lumina-active-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--lm-muted)}
 .lumina-active-detail{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lumina-ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-/* Progress Bar */
 .lumina-bar{height:4px;border-radius:999px;background:var(--lm-bar-bg);overflow:hidden;margin:6px 0}
 .lumina-bar-fill{height:100%;border-radius:999px;background:var(--lm-accent);transition:width .3s ease}
 .lumina-sub-settings-live{grid-column:1 / -1!important;width:100%!important;margin-top:8px!important}
 .lumina-active-summary{font-size:12px;color:var(--lm-muted);margin-top:5px}
 
-/* Library Shelf & Fluid Series Cards */
-.lumina-shelf{background:var(--lm-card);border:1px solid var(--lm-border);border-radius:6px;padding:12px 14px;margin-bottom:12px;width:100%}
-.lumina-shelf:last-child{margin-bottom:0}
-.lumina-shelf-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--lm-border)}
-.lumina-shelf-title{font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--lm-text);flex:1 1 260px;min-width:0}
-.lumina-shelf-stats{font-size:12px;font-weight:400;color:var(--lm-muted)}
-.lumina-pager{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--lm-muted);flex-shrink:0}
-.lumina-pager-label{padding:0 4px;white-space:nowrap}
-.lumina-select,.lumina-input{min-height:34px;background:var(--lm-input-bg);color:var(--lm-text);border:1px solid var(--lm-border);border-radius:4px;padding:5px 10px;font-size:12.5px;outline:none;max-width:100%}
-.lumina-select-sm{min-height:29px;padding:3px 8px;font-size:12px}
-.lumina-select:focus,.lumina-input:focus{border-color:var(--lm-accent)}
-.lumina-select option{background:var(--lm-opt-bg);color:var(--lm-text)}
-.lumina-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px;width:100%}
-.lumina-card{display:flex;gap:12px;background:var(--lm-surface);border:1px solid var(--lm-border);border-radius:6px;padding:10px;min-width:0;transition:border-color .15s,background .15s}
-.lumina-card:hover{background:var(--lm-card-hover);border-color:var(--lm-accent-border)}
-.lumina-card.lumina-card-active{border-color:var(--lm-accent)}
-.lumina-poster{width:54px;height:80px;border-radius:4px;object-fit:cover;flex-shrink:0;background:var(--lm-poster-bg)}
-.lumina-card-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:4px}
-.lumina-card-title{font-weight:600;font-size:13.5px;color:var(--lm-text)}
-.lumina-card-meta{font-size:12px;color:var(--lm-muted)}
-.lumina-card-foot{display:flex;align-items:center;gap:6px;margin-top:6px;width:100%}
-.lumina-card-foot .lumina-btn-toggle{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.lumina-card-foot .lumina-btn-detail{flex:0 0 auto}
-
-/* Logs Workspace (Fixed Top Filter Bar + Bounded Sticky-Header Table + Fixed Bottom Pager) */
-.lumina-logs-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:10px;width:100%}
-.lumina-logs-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 500px;min-width:0}
-.lumina-logs-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.lumina-logs-search{flex:1 1 180px;min-width:140px;max-width:none}
-.lumina-table-wrap{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;border:1px solid var(--lm-border);border-radius:6px;background:var(--lm-card);width:100%}
-.lumina-table{width:100%;border-collapse:collapse;font-size:12.5px;color:var(--lm-text)}
-.lumina-table th,.lumina-table td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--lm-border);vertical-align:top}
-.lumina-table th{position:sticky;top:0;z-index:2;font-size:12px;color:var(--lm-muted);background:var(--lm-th-solid);white-space:nowrap;font-weight:600;box-shadow:inset 0 -1px 0 var(--lm-border)}
-.lumina-table tr:last-child td{border-bottom:none}
-.lumina-table tr:hover td{background:var(--lm-card-hover)}
-.lumina-td-muted{white-space:nowrap;color:var(--lm-muted);width:1%}
-.lumina-td-nowrap{white-space:nowrap;width:1%}
-.lumina-td-dur{white-space:nowrap;color:var(--lm-muted);text-align:right;width:1%}
-.lumina-td-target{min-width:140px;width:22%;word-break:break-word;font-weight:600}
-.lumina-td-content{width:auto;min-width:220px;word-break:break-word}
-.lumina-logs-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding-top:10px;width:100%}
-.lumina-logs-summary{font-size:12px;color:var(--lm-muted)}
-.lumina-empty{padding:28px 16px;text-align:center;color:var(--lm-muted);font-size:13px}
-.lumina-empty-actions{margin-top:10px;display:flex;justify-content:center}
-
-/* Modals (Viewport-Responsive & Bounded Internal Scroll) */
+/* Subtitle Translation Modal */
 .lumina-modal-backdrop{position:fixed;inset:0;z-index:100020;background:rgba(0,0,0,.55);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
 .lumina-modal{background:var(--lm-modal-bg);color:var(--lm-text);border:1px solid var(--lm-border);border-radius:8px;width:min(94vw,680px);max-width:100%;max-height:min(88dvh,88vh);display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,.35);overflow:hidden;font-size:13px;line-height:1.5}
-.lumina-modal-lg{width:min(94vw,920px)}
 .lumina-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--lm-border);flex-shrink:0}
-.lumina-modal-head-main{flex:1;min-width:0}
-.lumina-modal-head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-shrink:0}
 .lumina-modal-title{font-size:15.5px;font-weight:600;color:var(--lm-text);margin:0}
 .lumina-modal-sub{font-size:12px;color:var(--lm-muted);margin-top:2px}
 .lumina-modal-body{padding:14px 16px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;flex:1 1 auto;min-height:0}
@@ -1379,18 +1179,307 @@ form:has([data-data1="LogsNextPage"]){
 .lumina-track-size{font-size:11.5px;color:var(--lm-muted);flex-shrink:0}
 .lumina-progress-box{margin-top:10px;padding:10px 12px;border-radius:6px;background:var(--lm-surface);border:1px solid var(--lm-border)}
 .lumina-progress-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--lm-text);margin-bottom:4px}
-.lumina-steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.lumina-step{padding:2px 8px;border-radius:4px;font-size:11.5px;background:var(--lm-btn-bg);color:var(--lm-muted);border:1px solid var(--lm-border)}
-.lumina-step.lumina-step-on{background:var(--lm-accent-soft);color:var(--lm-accent-text);border-color:var(--lm-accent-border);font-weight:500}
 .lumina-banner{padding:10px 12px;border-radius:6px;font-size:12.5px;margin-top:10px;border:1px solid var(--lm-border)}
 .lumina-banner-ok{background:var(--lm-accent-soft);border-color:var(--lm-accent-border);color:var(--lm-accent-text)}
 .lumina-banner-err{background:var(--lm-danger-soft);border-color:var(--lm-danger-border);color:var(--lm-danger)}
-.lumina-ep-list{display:flex;flex-direction:column;gap:6px}
-.lumina-ep-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:6px;background:var(--lm-surface);border:1px solid var(--lm-border)}
-.lumina-ep-title{font-weight:600;font-size:13px;color:var(--lm-text)}
-.lumina-ep-meta{font-size:12px;color:var(--lm-muted);margin-top:2px}
 
-/* GenericUI Settings Pages (Centered Ergonomic 1-2 Col Grid + Bounded Internal Scroll + Sticky Save Bar) */
+/* ==================== Shared Native GenericEdit Wide Polish (Dashboard, Logs, User Subtitle) ==================== */
+.lumina-native-shell{
+  width:100%!important;
+  max-width:var(--lm-wide-max)!important;
+  min-width:0!important;
+  margin:0 auto!important;
+  padding:4px 0 28px!important;
+  box-sizing:border-box!important;
+  font-family:var(--lm-font)!important;
+  font-variant-numeric:tabular-nums;
+}
+.lumina-native-shell *{font-family:var(--lm-font);box-sizing:border-box}
+.lumina-native-shell .readOnlyContent,
+.lumina-native-shell .genericEditContainer,
+.lumina-native-shell .genericEditForm,
+.lumina-native-shell .inputContainer,
+.lumina-native-shell .selectContainer,
+.lumina-native-shell .checkboxContainer,
+.lumina-native-shell .textareaContainer,
+.lumina-native-shell .paperList,
+.lumina-native-shell .genericList,
+.lumina-native-shell .emby-input,
+.lumina-native-shell .emby-select,
+.lumina-native-shell .emby-textarea,
+.lumina-native-shell .fieldDescription,
+.lumina-native-shell .editorDescription,
+.lumina-native-shell .fldContainer,
+.lumina-native-shell .editorField,
+.lumina-native-shell .fieldContainer{
+  max-width:none!important;
+  min-width:0!important;
+}
+.lumina-native-shell input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),
+.lumina-native-shell select,
+.lumina-native-shell textarea{
+  width:100%!important;
+  max-width:none!important;
+}
+
+/* 12-Column Non-Invasive Responsive Layout Grid */
+.lumina-native-shell .lumina-native-grid{
+  display:grid!important;
+  grid-template-columns:repeat(12,minmax(0,1fr))!important;
+  gap:10px 14px!important;
+  align-items:start!important;
+  width:100%!important;
+}
+.lumina-native-shell .lumina-native-grid > *{
+  grid-column:1 / -1!important;
+  min-width:0!important;
+  margin-top:0!important;
+  margin-bottom:0!important;
+}
+.lumina-native-shell .lumina-native-grid > .lumina-col-6{grid-column:span 6!important}
+.lumina-native-shell .lumina-native-grid > .lumina-col-4{grid-column:span 4!important}
+.lumina-native-shell .lumina-native-grid > .lumina-col-3{grid-column:span 3!important}
+
+.lumina-native-shell[data-lm-w="sm"] .lumina-native-grid > .lumina-col-3,
+.lumina-native-shell[data-lm-w="sm"] .lumina-native-grid > .lumina-col-4{
+  grid-column:span 6!important;
+}
+.lumina-native-shell[data-lm-w="xs"] .lumina-native-grid > .lumina-col-6,
+.lumina-native-shell[data-lm-w="xs"] .lumina-native-grid > .lumina-col-4,
+.lumina-native-shell[data-lm-w="xs"] .lumina-native-grid > .lumina-col-3{
+  grid-column:1 / -1!important;
+}
+@media (max-width:760px){
+  .lumina-native-shell:not([data-lm-w]) .lumina-native-grid > .lumina-col-6,
+  .lumina-native-shell:not([data-lm-w]) .lumina-native-grid > .lumina-col-4,
+  .lumina-native-shell:not([data-lm-w]) .lumina-native-grid > .lumina-col-3{
+    grid-column:1 / -1!important;
+  }
+}
+
+/* Crisp Status Cards */
+.lumina-native-shell .lumina-native-status{
+  background:var(--lm-surface);
+  border:1px solid var(--lm-border);
+  border-radius:8px;
+  padding:10px 14px!important;
+  align-self:stretch!important;
+}
+.lumina-native-shell .lumina-native-status .paperList,
+.lumina-native-shell .lumina-native-status .genericList{
+  background:transparent!important;
+  border:none!important;
+  border-radius:0!important;
+  padding:0!important;
+}
+.lumina-native-shell .lumina-native-status .listItem{
+  padding:0!important;
+  min-height:0!important;
+  border-bottom:none!important;
+  background:transparent!important;
+}
+
+/* Crisp Section Captions & Compact Spacers */
+.lumina-native-shell .lumina-native-caption{
+  margin-top:8px!important;
+  padding-top:12px!important;
+  border-top:1px solid var(--lm-border)!important;
+  display:flex!important;
+  align-items:center!important;
+  gap:8px!important;
+}
+.lumina-native-shell .lumina-native-caption.lumina-first-section{
+  margin-top:2px!important;
+  padding-top:2px!important;
+  border-top:none!important;
+}
+.lumina-native-shell .lumina-native-spacer{
+  height:2px!important;
+  min-height:0!important;
+  padding:0!important;
+  overflow:hidden!important;
+}
+
+/* Crisp EditorButtonGroup & Action Rows */
+.lumina-native-shell .lumina-native-actions,
+.lumina-native-shell .lumina-native-actions :where(.buttonGroup,.editorButtonGroup,.fldButtonGroup,.emby-button-group,.buttonItems),
+.lumina-native-shell .lumina-native-actions :has(> button[data-data1]){
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  gap:8px 10px!important;
+  width:100%!important;
+}
+.lumina-native-shell .lumina-native-actions button{
+  margin:0!important;
+  min-height:36px;
+  border-radius:6px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  white-space:nowrap;
+  flex-shrink:0;
+}
+
+/* Crisp Progress Bars */
+.lumina-native-shell .lumina-native-progress{
+  background:var(--lm-surface);
+  border:1px solid var(--lm-border);
+  border-radius:8px;
+  padding:10px 14px!important;
+}
+.lumina-native-shell :where(.itemProgressBar,.listItemProgressBar,.progressBar,progress){
+  border-radius:999px;
+  overflow:hidden;
+}
+.lumina-native-shell .itemProgressBarForeground{
+  border-radius:999px;
+}
+
+/* Crisp GenericItemList Rows (Roomy Toggle + Button1 + Button2 Alignment) */
+.lumina-native-shell .paperList,
+.lumina-native-shell .genericList{
+  background:var(--lm-surface);
+  border:1px solid var(--lm-border);
+  border-radius:8px;
+  overflow:hidden;
+  padding:2px 0!important;
+}
+.lumina-native-shell .paperList .listItem,
+.lumina-native-shell .genericList .listItem{
+  display:flex!important;
+  align-items:center!important;
+  gap:8px 12px!important;
+  padding:10px 14px!important;
+  min-height:54px;
+  border-bottom:1px solid var(--lm-border);
+  transition:background .15s ease;
+}
+.lumina-native-shell .paperList .listItem.listItem-withContentWrapper,
+.lumina-native-shell .genericList .listItem.listItem-withContentWrapper,
+.lumina-native-shell .paperList .listItem:has(> .listItem-content),
+.lumina-native-shell .genericList .listItem:has(> .listItem-content){
+  flex-direction:column!important;
+  align-items:stretch!important;
+  gap:6px!important;
+}
+.lumina-native-shell .paperList .listItem:last-child,
+.lumina-native-shell .genericList .listItem:last-child{
+  border-bottom:none;
+}
+.lumina-native-shell .paperList .listItem:hover,
+.lumina-native-shell .genericList .listItem:hover{
+  background:var(--lm-card-hover);
+}
+.lumina-native-shell .listItem-content{
+  display:flex!important;
+  align-items:center!important;
+  gap:8px 12px!important;
+  width:100%!important;
+  min-width:0!important;
+}
+.lumina-native-shell .listItemBody{
+  flex:1 1 280px!important;
+  min-width:0!important;
+  padding:0!important;
+}
+.lumina-native-shell .listItemBodyText{
+  line-height:1.42!important;
+}
+.lumina-native-shell .listItemBodyText.secondary,
+.lumina-native-shell .listItemBodyText-secondary{
+  font-size:12.5px!important;
+  line-height:1.45!important;
+  white-space:normal!important;
+  overflow:visible!important;
+  text-overflow:clip!important;
+  margin-top:2px!important;
+  opacity:.82;
+  font-variant-numeric:tabular-nums;
+}
+.lumina-native-shell :where(.itemTag,.tagItem,.listItemTag){
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:4px!important;
+  padding:2px 9px!important;
+  border-radius:999px!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  line-height:1.35!important;
+  white-space:nowrap!important;
+  flex-shrink:0!important;
+  font-variant-numeric:tabular-nums!important;
+}
+.lumina-native-shell .listItem :where(button,.listItemButton,.emby-toggle-label,.toggleContainer){
+  flex-shrink:0!important;
+  white-space:nowrap!important;
+  margin:0!important;
+}
+.lumina-native-shell .listItem .checkboxContainer{
+  width:auto!important;
+  flex:0 0 auto!important;
+  margin:0!important;
+}
+.lumina-native-shell .listItem button:not(.paper-icon-button-light){
+  min-height:32px;
+  padding:4px 11px;
+  border-radius:6px;
+  font-size:12.5px;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+.lumina-native-shell .listItem :where(.listItemAside,.listItemActions,.listItemButtons){
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:8px!important;
+  flex-shrink:0!important;
+  flex-wrap:nowrap!important;
+}
+
+/* Narrow / Mobile Wrapping for Native List Rows & Actions */
+.lumina-native-shell[data-lm-w="sm"] .paperList .listItem,
+.lumina-native-shell[data-lm-w="sm"] .genericList .listItem,
+.lumina-native-shell[data-lm-w="sm"] .listItem-content,
+.lumina-native-shell[data-lm-w="xs"] .paperList .listItem,
+.lumina-native-shell[data-lm-w="xs"] .genericList .listItem,
+.lumina-native-shell[data-lm-w="xs"] .listItem-content{
+  flex-wrap:wrap!important;
+}
+.lumina-native-shell[data-lm-w="sm"] .listItemBody,
+.lumina-native-shell[data-lm-w="xs"] .listItemBody{
+  flex:1 1 200px!important;
+}
+.lumina-native-shell[data-lm-w="xs"] .listItem :where(.listItemAside,.listItemActions,.listItemButtons){
+  flex-wrap:wrap!important;
+  gap:6px!important;
+  width:100%!important;
+}
+.lumina-native-shell[data-lm-w="xs"] .lumina-native-actions button{
+  flex:1 1 auto;
+}
+
+/* Subtle Scoped Polish for Lumina Native Modal Dialogs (SeriesEpisodesDialogView & EpisodeTranslateDialogView) */
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]){
+  font-family:var(--lm-font);
+  font-variant-numeric:tabular-nums;
+}
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]) .listItem{
+  gap:8px 10px;
+}
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]) .listItemBodyText.secondary,
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]) .listItemBodyText-secondary{
+  white-space:normal;
+  line-height:1.45;
+}
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-data1="FilterEpisodeSubLang"],[data-id="SelectedTrackKey"]) :where(.itemTag,.tagItem,.listItemTag){
+  border-radius:999px;
+  white-space:nowrap;
+  flex-shrink:0;
+}
+
+/* ==================== GenericUI Settings Pages (1040px 2-Col Grid + Bounded Scroll + Sticky Save Bar) ==================== */
 .lumina-settings-shell{
   width:100%!important;
   max-width:var(--lm-settings-max)!important;
@@ -1532,60 +1621,6 @@ form:has([data-data1="LogsNextPage"]){
 .lumina-settings-shell[data-lm-h="short"] .lumina-settings-sticky-save{
   position:static!important;
 }
-
-/* ==================== Container-Width Adaptive Tiers (Actual Plugin Width, Sidebar-Aware!) ==================== */
-/* Medium (780px - 1179px) */
-.lumina-root[data-lm-w="md"] .lumina-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr))}
-.lumina-root[data-lm-w="md"] .lumina-dash-search{width:clamp(150px,16vw,220px)}
-
-/* Small Tablet / Narrow Window (560px - 779px) */
-.lumina-root[data-lm-w="sm"] .lumina-top-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.lumina-root[data-lm-w="sm"] .lumina-stat-card:nth-child(3){grid-column:1 / -1}
-.lumina-root[data-lm-w="sm"] .lumina-cmd-primary{flex:1 1 100%}
-.lumina-root[data-lm-w="sm"] .lumina-cmd-primary .lumina-btn{flex:1 1 0;min-height:36px}
-.lumina-root[data-lm-w="sm"] .lumina-cmd-util{margin-left:0;flex:1 1 100%}
-.lumina-root[data-lm-w="sm"] .lumina-dash-lib-select{flex:0 1 180px}
-.lumina-root[data-lm-w="sm"] .lumina-dash-search{flex:1 1 180px;width:auto}
-.lumina-root[data-lm-w="sm"] .lumina-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
-.lumina-root[data-lm-w="sm"] .lumina-card-foot .lumina-btn{flex:1 1 0;min-height:34px}
-.lumina-root[data-lm-w="sm"] .lumina-logs-filters{flex:1 1 100%}
-.lumina-root[data-lm-w="sm"] .lumina-logs-actions{width:100%;justify-content:flex-end}
-
-/* Mobile / Extra-Small (< 560px) */
-.lumina-root[data-lm-w="xs"] .lumina-top-grid{grid-template-columns:1fr;gap:8px}
-.lumina-root[data-lm-w="xs"] .lumina-stat-card{padding:9px 12px}
-.lumina-root[data-lm-w="xs"] .lumina-cmd-bar{flex-direction:column;align-items:stretch;gap:8px}
-.lumina-root[data-lm-w="xs"] .lumina-cmd-primary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
-.lumina-root[data-lm-w="xs"] .lumina-cmd-primary .lumina-btn{min-height:40px;width:100%}
-.lumina-root[data-lm-w="xs"] .lumina-cmd-primary .lumina-btn-hero{grid-column:1 / -1}
-.lumina-root[data-lm-w="xs"] .lumina-cmd-util{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-left:0;width:100%}
-.lumina-root[data-lm-w="xs"] .lumina-dash-lib-select{grid-column:1 / -1;max-width:none;width:100%;min-height:38px}
-.lumina-root[data-lm-w="xs"] .lumina-dash-search{width:100%;min-width:0;min-height:38px}
-.lumina-root[data-lm-w="xs"] .lumina-cmd-util .lumina-btn{min-height:38px}
-.lumina-root[data-lm-w="xs"] .lumina-shelf{padding:10px}
-.lumina-root[data-lm-w="xs"] .lumina-shelf-head{flex-direction:column;align-items:stretch;gap:8px}
-.lumina-root[data-lm-w="xs"] .lumina-pager{justify-content:space-between;width:100%}
-.lumina-root[data-lm-w="xs"] .lumina-pager .lumina-btn,.lumina-root[data-lm-w="xs"] .lumina-pager .lumina-select{min-height:36px}
-.lumina-root[data-lm-w="xs"] .lumina-cards,.lumina-root[data-lm-w="xs"] .lumina-active-list{grid-template-columns:1fr;gap:8px}
-.lumina-root[data-lm-w="xs"] .lumina-poster{width:48px;height:72px}
-.lumina-root[data-lm-w="xs"] .lumina-card-foot .lumina-btn{flex:1 1 0;min-height:36px}
-
-.lumina-root[data-lm-w="xs"] .lumina-logs-bar{flex-direction:column;align-items:stretch;gap:8px}
-.lumina-root[data-lm-w="xs"] .lumina-logs-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:none;width:100%}
-.lumina-root[data-lm-w="xs"] .lumina-logs-search{grid-column:1 / -1;width:100%;min-height:38px}
-.lumina-root[data-lm-w="xs"] .lumina-logs-filters .lumina-select{width:100%;min-height:38px}
-.lumina-root[data-lm-w="xs"] .lumina-logs-filters .lumina-btn{grid-column:1 / -1;width:100%;min-height:40px}
-.lumina-root[data-lm-w="xs"] .lumina-logs-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
-.lumina-root[data-lm-w="xs"] .lumina-logs-actions .lumina-btn{width:100%;min-height:38px}
-.lumina-root[data-lm-w="xs"] .lumina-table-wrap{border:none;background:transparent}
-.lumina-root[data-lm-w="xs"] .lumina-table,.lumina-root[data-lm-w="xs"] .lumina-table tbody,.lumina-root[data-lm-w="xs"] .lumina-table tr,.lumina-root[data-lm-w="xs"] .lumina-table td{display:block;width:100%}
-.lumina-root[data-lm-w="xs"] .lumina-table thead{display:none}
-.lumina-root[data-lm-w="xs"] .lumina-table tr{background:var(--lm-card);border:1px solid var(--lm-border);border-radius:6px;padding:10px 12px;margin-bottom:8px}
-.lumina-root[data-lm-w="xs"] .lumina-table td{padding:3px 0;border:none;width:100%!important;min-width:0!important;max-width:none!important;white-space:normal!important;text-align:left!important;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.lumina-root[data-lm-w="xs"] .lumina-table td::before{content:attr(data-label);color:var(--lm-muted);font-size:11.5px;flex-shrink:0}
-.lumina-root[data-lm-w="xs"] .lumina-logs-footer{flex-direction:column;align-items:stretch;gap:8px}
-.lumina-root[data-lm-w="xs"] .lumina-logs-footer .lumina-pager{justify-content:space-between;width:100%}
-
 .lumina-settings-shell[data-lm-w="xs"] .lumina-settings-action-row{flex-direction:column;align-items:stretch}
 .lumina-settings-shell[data-lm-w="xs"] .lumina-settings-action-row button,
 .lumina-settings-shell[data-lm-w="xs"] .lumina-settings-sticky-save button{width:100%!important;min-height:42px!important}
@@ -1596,21 +1631,15 @@ form:has([data-data1="LogsNextPage"]){
 /* Viewport-Level Modal & Toast Media Rules */
 @media (max-width:640px){
   .lumina-modal-backdrop{padding:0;align-items:flex-end}
-  .lumina-modal,.lumina-modal-lg{width:100%;max-height:min(92dvh,92vh);border-radius:12px 12px 0 0;border-left:none;border-right:none;border-bottom:none}
+  .lumina-modal{width:100%;max-height:min(92dvh,92vh);border-radius:12px 12px 0 0;border-left:none;border-right:none;border-bottom:none}
   .lumina-modal-head{flex-wrap:wrap;padding:12px 14px;gap:8px}
-  .lumina-modal-head-main{order:1;flex:1 1 calc(100% - 44px)}
-  .lumina-modal-close{order:2}
-  .lumina-modal-head-actions{order:3;width:100%;justify-content:stretch}
-  .lumina-modal-head-actions .lumina-select,.lumina-modal-head-actions .lumina-btn:not(.lumina-btn-icon){flex:1 1 0;min-height:38px}
   .lumina-modal-foot{padding:10px 14px}
   .lumina-modal-foot .lumina-btn{flex:1 1 0;min-height:40px}
   .lumina-field-grid{grid-template-columns:1fr}
-  .lumina-ep-row{flex-direction:column;align-items:stretch}
-  .lumina-ep-row .lumina-btn{min-height:38px;width:100%}
   .lumina-toast{left:12px;right:12px;bottom:12px;max-width:none}
 }
 @media (max-height:540px){
-  .lumina-modal,.lumina-modal-lg{max-height:min(95dvh,95vh)}
+  .lumina-modal{max-height:min(95dvh,95vh)}
   .lumina-modal-head,.lumina-modal-foot{padding:9px 14px}
   .lumina-modal-body{padding:10px 14px}
 }
@@ -1628,7 +1657,7 @@ form:has([data-data1="LogsNextPage"]){
         setTimeout(() => el.remove(), 3200);
     }
 
-    // ==================== 5. Subtitle Translation Modal & Context Menu ====================
+    // ==================== 5. Subtitle Translation Modal, Progress Cards & Context Menu ====================
     function isCurrentEmbyItemPage(itemId) {
         const hash = window.location.hash || "";
         if (!/\/item|item\?id=|details/i.test(hash + window.location.pathname)) return false;
@@ -1683,6 +1712,16 @@ form:has([data-data1="LogsNextPage"]){
             return t("activeStateQueued");
         }
         return (Math.max(0, Math.min(100, Number(g(item, "percent", 0)) || 0))) + "%";
+    }
+
+    function subtitleActiveSummary(data) {
+        return t(
+            "activeSubSummary",
+            g(data, "subtitleRunningCount", 0),
+            g(data, "subtitleQueuedCount", 0),
+            g(data, "subtitleCompletedCount", 0),
+            g(data, "subtitleFailedCount", 0)
+        );
     }
 
     function renderActiveTaskItemHtml(it, client, ph) {
@@ -2071,7 +2110,6 @@ ${translatedHtml}
                 if (typeof opts.onSubmitted === "function") {
                     try { opts.onSubmitted(job); } catch (_) {}
                 }
-                if (dashState.mountedEl && isVisible(dashState.mountedEl)) refreshDashboardActive();
             } catch (err) {
                 submitting = false;
                 startBtn.disabled = false;
@@ -2081,6 +2119,41 @@ ${translatedHtml}
         });
 
         loadEpisode();
+    }
+
+    function createItemCommandSource() {
+        return {
+            getCommands(options) {
+                refreshCurrentLang();
+                if (!canCurrentUserTranslateSubtitlesSync()) {
+                    return [];
+                }
+                const items = Array.isArray(options && options.items)
+                    ? options.items
+                    : options && options.item
+                      ? [options.item]
+                      : [];
+                if (items.length === 1 && items[0]) {
+                    const itemType = g(items[0], "type", "");
+                    if (itemType === "Episode" || itemType === "Movie") {
+                        return [{ name: t("menuTranslate"), id: "luminaTranslateSubtitle", icon: "translate" }];
+                    }
+                }
+                return [];
+            },
+            executeCommand(command, items, options) {
+                if (command !== "luminaTranslateSubtitle") return;
+                if (!canCurrentUserTranslateSubtitlesSync()) return;
+                const list = Array.isArray(items) ? items : items ? [items] : options && options.item ? [options.item] : [];
+                const item = list[0];
+                if (!item) return;
+                const id = g(item, "id");
+                if (!id) return;
+                const title = g(item, "seriesName") ? `${g(item, "seriesName")} · ${g(item, "name", "")}` : g(item, "name", "");
+                openSubtitleModal(id, { title, triggeredBy: "Manual-EpisodeMenu" });
+                return Promise.resolve();
+            }
+        };
     }
 
     function registerItemCommandSource() {
@@ -2097,957 +2170,13 @@ ${translatedHtml}
                 .then((mod) => {
                     const mgr = mod && (mod.default || mod);
                     if (!mgr || typeof mgr.registerCommandSource !== "function") return;
-                    mgr.registerCommandSource({
-                        getCommands(options) {
-                            refreshCurrentLang();
-                            if (!canCurrentUserTranslateSubtitlesSync()) {
-                                return [];
-                            }
-                            const items = Array.isArray(options && options.items)
-                                ? options.items
-                                : options && options.item
-                                  ? [options.item]
-                                  : [];
-                            if (items.length === 1 && items[0]) {
-                                const itemType = g(items[0], "type", "");
-                                if (itemType === "Episode" || itemType === "Movie") {
-                                    return [{ name: t("menuTranslate"), id: "luminaTranslateSubtitle", icon: "translate" }];
-                                }
-                            }
-                            return [];
-                        },
-                        executeCommand(command, items, options) {
-                            if (command !== "luminaTranslateSubtitle") return;
-                            if (!canCurrentUserTranslateSubtitlesSync()) return;
-                            const list = Array.isArray(items) ? items : items ? [items] : options && options.item ? [options.item] : [];
-                            const item = list[0];
-                            if (!item) return;
-                            const id = g(item, "id");
-                            if (!id) return;
-                            const title = g(item, "seriesName") ? `${g(item, "seriesName")} · ${g(item, "name", "")}` : g(item, "name", "");
-                            openSubtitleModal(id, { title, triggeredBy: "Manual-EpisodeMenu" });
-                            return Promise.resolve();
-                        }
-                    });
+                    mgr.registerCommandSource(createItemCommandSource());
                 })
                 .catch(() => {});
         }, 400);
     }
 
-    // ==================== 6. Series Episodes Modal ====================
-    function openSeriesEpisodesModal(seriesId, seriesName, onChanged) {
-        injectStyles();
-        refreshCurrentLang();
-        const old = document.getElementById("lumina-series-modal");
-        if (old) old.remove();
-
-        const backdrop = document.createElement("div");
-        backdrop.id = "lumina-series-modal";
-        backdrop.className = "lumina-modal-backdrop";
-        applyThemeClass(backdrop);
-        backdrop.innerHTML = `
-<div class="lumina-modal lumina-modal-lg" role="dialog" aria-modal="true">
-  <div class="lumina-modal-head">
-    <div class="lumina-modal-head-main">
-      <div class="lumina-modal-title lumina-ellipsis">${esc(seriesName || t("serModalTitle"))}</div>
-      <div class="lumina-modal-sub" id="lumina-ser-sub">${esc(t("serModalLoading"))}</div>
-    </div>
-    <div class="lumina-modal-head-actions">
-      <select id="lumina-ser-src-lang" class="lumina-select lumina-select-sm">
-        <option value="">${esc(t("serModalSrcAuto"))}</option>
-        <option value="ja,jpn">${esc(t("langJa"))}</option>
-        <option value="en,eng">${esc(t("langEn"))}</option>
-        <option value="ko,kor">${esc(t("langKo"))}</option>
-        <option value="zh-tw,cht">${esc(t("langZhTw"))}</option>
-        <option value="zh-cn,chs">${esc(t("langZhCn"))}</option>
-        <option value="fr,fra">${esc(t("langFr"))}</option>
-        <option value="de,deu">${esc(t("langDe"))}</option>
-        <option value="es,spa">${esc(t("langEs"))}</option>
-      </select>
-      <button type="button" class="lumina-btn lumina-btn-primary lumina-btn-sm" id="lumina-ser-translate-all">${ICONS.translate}<span>${esc(t("btnTranslateAll"))}</span></button>
-    </div>
-    <button type="button" class="lumina-btn lumina-btn-icon lumina-modal-close" data-close="1" aria-label="${esc(t("btnClose"))}">${ICONS.close}</button>
-  </div>
-  <div class="lumina-modal-body" id="lumina-ser-body">
-    <div class="lumina-empty">${esc(t("serModalLoading"))}</div>
-  </div>
-  <div class="lumina-modal-foot">
-    <button type="button" class="lumina-btn" data-close="1">${esc(t("btnClose"))}</button>
-  </div>
-</div>`;
-
-        const cleanup = () => {
-            document.removeEventListener("keydown", onKey);
-            backdrop.remove();
-        };
-        const onKey = (e) => {
-            if (e.key === "Escape") cleanup();
-        };
-        backdrop.addEventListener("click", (e) => {
-            if (e.target === backdrop || e.target.closest("[data-close]")) cleanup();
-        });
-        document.addEventListener("keydown", onKey);
-        document.body.appendChild(backdrop);
-
-        const bodyEl = backdrop.querySelector("#lumina-ser-body");
-        const subEl = backdrop.querySelector("#lumina-ser-sub");
-        const allBtn = backdrop.querySelector("#lumina-ser-translate-all");
-
-        async function load() {
-            try {
-                const data = await apiFetch("LuminaEmby/Series/" + encodeURIComponent(seriesId) + "/Episodes");
-                const eps = g(data, "episodes", []) || [];
-                subEl.textContent = t(
-                    "serModalSummary",
-                    eps.length,
-                    g(data, "subtitleAutoEnabled", false) ? t("serModalAutoOn") : t("serModalAutoOff")
-                );
-                if (!eps.length) {
-                    bodyEl.innerHTML = `<div class="lumina-empty">${esc(t("serModalEmpty"))}</div>`;
-                    return;
-                }
-                bodyEl.innerHTML = `<div class="lumina-ep-list">${eps
-                    .map((ep) => {
-                        const epId = g(ep, "episodeId");
-                        const label = g(ep, "label", "");
-                        const marker = g(ep, "markerText", "");
-                        const subs = g(ep, "externalSubtitles", []) || [];
-                        const nonLumina = subs.filter((s) => !g(s, "isTranslatedByLumina", false));
-                        const extCount = nonLumina.filter((s) => g(s, "isExternal", true) !== false).length;
-                        const embCount = nonLumina.filter((s) => g(s, "isExternal", true) === false).length;
-                        const srcCount = nonLumina.length;
-                        const transCount = Number(g(ep, "translatedCount", 0)) || 0;
-                        const subText =
-                            extCount > 0 && embCount > 0
-                                ? t("epSubBoth", srcCount, extCount, embCount)
-                                : embCount > 0
-                                  ? t("epSubEmb", embCount)
-                                  : t("epSubExt", extCount);
-                        return `<div class="lumina-ep-row">
-                          <div style="min-width:0;flex:1">
-                            <div class="lumina-ep-title lumina-ellipsis">${esc(label)}</div>
-                            <div class="lumina-ep-meta">${esc(marker)} · ${esc(subText)} · ${esc(t("epTranslated", transCount))}</div>
-                          </div>
-                          <button type="button" class="lumina-btn lumina-btn-sm" data-ep-id="${esc(epId)}" data-ep-label="${esc(label)}" ${
-                            srcCount === 0 ? `disabled title="${esc(t("serModalNoSubTip"))}"` : ""
-                        }>${esc(t("btnTranslateSub"))}</button>
-                        </div>`;
-                    })
-                    .join("")}</div>`;
-
-                bodyEl.querySelectorAll("[data-ep-id]").forEach((btn) => {
-                    btn.addEventListener("click", () => {
-                        const epId = btn.getAttribute("data-ep-id");
-                        const label = btn.getAttribute("data-ep-label");
-                        openSubtitleModal(epId, {
-                            title: `${seriesName} · ${label}`,
-                            triggeredBy: "Manual-Dashboard",
-                            onCompleted: () => {
-                                load();
-                                if (typeof onChanged === "function") onChanged();
-                            }
-                        });
-                    });
-                });
-            } catch (err) {
-                bodyEl.innerHTML = `<div class="lumina-banner lumina-banner-err">${esc(t("serModalLoadErr", err.message))}</div>`;
-            }
-        }
-
-        allBtn.addEventListener("click", async () => {
-            allBtn.disabled = true;
-            try {
-                const srcLangSel = backdrop.querySelector("#lumina-ser-src-lang");
-                const srcLang = srcLangSel ? srcLangSel.value : "";
-                const res = await apiFetch("LuminaEmby/Subtitles/TranslateSeries", {
-                    method: "POST",
-                    body: { SeriesId: Number(seriesId) || seriesId, SourceLanguage: srcLang || undefined }
-                });
-                const cnt = Number(g(res, "queuedCount", 0)) || 0;
-                showToast(cnt > 0 ? t("toastSeriesQueued", cnt) : t("toastSeriesEmpty"));
-                if (typeof onChanged === "function") onChanged();
-            } catch (err) {
-                showToast(t("toastSeriesErr", err.message), true);
-            } finally {
-                allBtn.disabled = false;
-            }
-        });
-
-        load();
-    }
-
-    // ==================== 7. Dashboard ====================
-    const dashState = {
-        mountedEl: null,
-        mountedContainer: null,
-        hiddenHost: null,
-        activeTimer: null,
-        pageSizeMode: "auto",
-        autoPageSize: 8,
-        selectedLibrary: "ALL",
-        searchQuery: "",
-        libPages: {},
-        introRunning: false,
-        searchIndexing: false,
-        wasRunning: false,
-        cachedData: null,
-        cachedClient: null,
-        lastActiveData: null
-    };
-
-    function computeAutoDashPageSize(shellWidth, availHeight) {
-        const w = Number(shellWidth) || 0;
-        const h = Number(availHeight) || 700;
-        if (w <= 0) return dashState.autoPageSize || 8;
-        const cardsW = Math.max(240, w - 36);
-        let cols = 1;
-        if (w >= 560) {
-            const minCardW = w < 780 ? 260 : w < 1180 ? 275 : 300;
-            cols = Math.max(1, Math.floor((cardsW + 10) / (minCardW + 10)));
-        }
-        const rows = h >= 860 ? 3 : 2;
-        return Math.max(6, Math.min(24, cols * rows));
-    }
-
-    function getEffectiveDashPageSize() {
-        if (dashState.pageSizeMode === "auto") {
-            return Math.max(6, Number(dashState.autoPageSize) || 8);
-        }
-        return Math.max(2, Number(dashState.pageSizeMode) || 8);
-    }
-
-    function unmountDashboard() {
-        if (dashState.activeTimer) {
-            clearInterval(dashState.activeTimer);
-            dashState.activeTimer = null;
-        }
-        dashState.mountedEl = null;
-        dashState.mountedContainer = null;
-        dashState.hiddenHost = null;
-        dashState.lastActiveData = null;
-    }
-
-    function syncDashboardActionButtons(root) {
-        if (!root) return;
-        const toggleBtn = root.querySelector('[data-act="toggleIntro"]');
-        if (toggleBtn) {
-            const running = !!dashState.introRunning;
-            toggleBtn.dataset.mode = running ? "stop" : "start";
-            toggleBtn.classList.toggle("lumina-btn-danger", running);
-            toggleBtn.classList.toggle("lumina-btn-primary", !running);
-            toggleBtn.innerHTML = running
-                ? `<span class="lumina-dot lumina-dot-danger"></span>${ICONS.stop}<span>${esc(t("btnStopIntro"))}</span>`
-                : `${ICONS.play}<span>${esc(t("btnStartIntro"))}</span>`;
-            toggleBtn.disabled = false;
-        }
-        const rebuildBtn = root.querySelector('[data-act="rebuildSearch"]');
-        if (rebuildBtn) {
-            rebuildBtn.disabled = !!dashState.searchIndexing;
-        }
-    }
-
-    function syncDashboardLibrarySelect(root, libs) {
-        const sel = root && root.querySelector("#lumina-dash-lib-filter");
-        if (!sel) return;
-        if (!libs || libs.length <= 1) {
-            sel.style.display = "none";
-            dashState.selectedLibrary = "ALL";
-            return;
-        }
-        const validIds = new Set(libs.map((l) => String(g(l, "libraryId", ""))));
-        if (dashState.selectedLibrary !== "ALL" && !validIds.has(dashState.selectedLibrary)) {
-            dashState.selectedLibrary = "ALL";
-        }
-        sel.style.display = "";
-        const nextHtml =
-            `<option value="ALL">${esc(t("dashAllLibs"))}</option>` +
-            libs
-                .map((l) => {
-                    const id = String(g(l, "libraryId", ""));
-                    const name = g(l, "libraryName", "");
-                    const total = Number(g(l, "totalSeries", (g(l, "series", []) || []).length)) || 0;
-                    return `<option value="${esc(id)}">${esc(name)} (${total})</option>`;
-                })
-                .join("");
-        if (sel.innerHTML !== nextHtml) {
-            sel.innerHTML = nextHtml;
-        }
-        sel.value = dashState.selectedLibrary;
-    }
-
-    function renderDashboardSkeleton(root) {
-        root.innerHTML = `
-<div class="lumina-shell-head">
-  <div id="lumina-dash-top"></div>
-  <div class="lumina-cmd-bar" id="lumina-dash-actions">
-    <div class="lumina-cmd-primary">
-      <button type="button" class="lumina-btn lumina-btn-primary lumina-btn-hero" data-act="toggleIntro" data-mode="start">${ICONS.play}<span>${esc(t("btnStartIntro"))}</span></button>
-      <button type="button" class="lumina-btn" data-act="autoSub">${ICONS.translate}<span>${esc(t("btnAutoSub"))}</span></button>
-      <button type="button" class="lumina-btn" data-act="rebuildSearch">${ICONS.search}<span>${esc(t("btnRebuildSearch"))}</span></button>
-    </div>
-    <div class="lumina-cmd-util">
-      <select id="lumina-dash-lib-filter" class="lumina-select lumina-dash-lib-select" style="display:none" aria-label="${esc(t("dashAllLibs"))}">
-        <option value="ALL">${esc(t("dashAllLibs"))}</option>
-      </select>
-      <input id="lumina-dash-search" class="lumina-input lumina-dash-search" type="search" placeholder="${esc(t("dashSearchPlaceholder"))}" value="${esc(dashState.searchQuery)}"/>
-      <button type="button" class="lumina-btn" data-act="refresh">${ICONS.refresh}<span>${esc(t("btnRefresh"))}</span></button>
-    </div>
-  </div>
-</div>
-<div class="lumina-shell-body" id="lumina-dash-scroll">
-  <div class="lumina-active-panel" id="lumina-dash-active">
-    <div class="lumina-active-idle"><span class="lumina-dot"></span><span>${esc(t("activeConnecting"))}</span></div>
-  </div>
-  <div id="lumina-dash-shelves"><div class="lumina-empty">${esc(t("loadingShelves"))}</div></div>
-</div>`;
-
-        isolateWheelScroll(root);
-        syncDashboardActionButtons(root);
-
-        const libSel = root.querySelector("#lumina-dash-lib-filter");
-        if (libSel) {
-            libSel.addEventListener("change", () => {
-                dashState.selectedLibrary = libSel.value || "ALL";
-                dashState.libPages = {};
-                if (dashState.cachedData && dashState.cachedClient) {
-                    renderDashboardShelvesLocal(root, dashState.cachedClient, g(dashState.cachedData, "libraries", []) || []);
-                }
-            });
-        }
-
-        const searchEl = root.querySelector("#lumina-dash-search");
-        if (searchEl) {
-            searchEl.addEventListener("input", () => {
-                dashState.searchQuery = searchEl.value || "";
-                dashState.libPages = {};
-                if (dashState.cachedData && dashState.cachedClient) {
-                    renderDashboardShelvesLocal(root, dashState.cachedClient, g(dashState.cachedData, "libraries", []) || []);
-                }
-            });
-        }
-
-        root.querySelector("#lumina-dash-actions").addEventListener("click", async (e) => {
-            const btn = e.target.closest("[data-act]");
-            if (!btn || btn.disabled) return;
-            const act = btn.getAttribute("data-act");
-            btn.disabled = true;
-            try {
-                if (act === "toggleIntro") {
-                    const isStop = btn.dataset.mode === "stop";
-                    const labelEl = btn.querySelector("span:last-child");
-                    if (labelEl) labelEl.textContent = isStop ? t("btnStopping") : t("btnStarting");
-                    if (isStop) {
-                        const r = await apiFetch("LuminaEmby/Intro/Stop", { method: "POST" });
-                        showToast(g(r, "message", t("toastIntroStop")));
-                    } else {
-                        const r = await apiFetch("LuminaEmby/Intro/Start", { method: "POST" });
-                        showToast(g(r, "message", t("toastIntroStart")));
-                    }
-                } else if (act === "autoSub") {
-                    const r = await apiFetch("LuminaEmby/Subtitles/AutoScan", { method: "POST" });
-                    showToast(g(r, "message", t("toastAutoSub")));
-                } else if (act === "rebuildSearch") {
-                    const r = await apiFetch("LuminaEmby/Search/Rebuild", { method: "POST" });
-                    showToast(g(r, "message", t("toastRebuild")));
-                }
-                await Promise.all([refreshDashboardData(act === "refresh"), refreshDashboardActive()]);
-            } catch (err) {
-                showToast(t("opErr", err.message), true);
-            } finally {
-                if (act === "toggleIntro" || act === "rebuildSearch") {
-                    syncDashboardActionButtons(root);
-                } else {
-                    btn.disabled = false;
-                }
-            }
-        });
-    }
-
-    async function mountDashboard(pageEl) {
-        injectStyles();
-        refreshCurrentLang();
-        const formHost =
-            pageEl.querySelector("form.genericEditForm") ||
-            pageEl.querySelector(".genericEditContainer") ||
-            pageEl.querySelector(".genericEditForm") ||
-            pageEl.querySelector("form");
-        if (!formHost || !formHost.parentNode) return;
-
-        let root = pageEl.querySelector("#lumina-dashboard-root");
-        if (root && dashState.mountedEl === root) {
-            applyThemeClass(root);
-            syncViewportShell(pageEl, root, "dashboard");
-            return;
-        }
-
-        unmountDashboard();
-        formHost.classList.add("lumina-genericui-hidden");
-        dashState.hiddenHost = formHost;
-
-        if (!root) {
-            root = document.createElement("div");
-            root.id = "lumina-dashboard-root";
-            root.className = "lumina-root lumina-shell lumina-dash-shell";
-            formHost.parentNode.insertBefore(root, formHost);
-        } else {
-            root.classList.add("lumina-root", "lumina-shell", "lumina-dash-shell");
-        }
-        applyThemeClass(root);
-        dashState.mountedEl = root;
-        dashState.mountedContainer = pageEl;
-
-        renderDashboardSkeleton(root);
-        syncViewportShell(pageEl, root, "dashboard");
-        scheduleViewportResync();
-
-        if (dashState.cachedData && dashState.cachedClient) {
-            renderDashboardSummary(root, g(dashState.cachedData, "summary", {}));
-            renderDashboardShelvesLocal(root, dashState.cachedClient, g(dashState.cachedData, "libraries", []) || []);
-        }
-
-        await Promise.all([refreshDashboardData(false), refreshDashboardActive()]);
-        scheduleViewportResync();
-        dashState.activeTimer = setInterval(refreshDashboardActive, 1500);
-    }
-
-    function subtitleActiveSummary(data) {
-        return t("activeSubSummary", g(data, "subtitleRunningCount", 0), g(data, "subtitleQueuedCount", 0),
-            g(data, "subtitleCompletedCount", 0), g(data, "subtitleFailedCount", 0));
-    }
-
-    let activePollInFlight = false;
-    async function refreshDashboardActive() {
-        const root = dashState.mountedEl;
-        if (!root || !isVisible(root)) {
-            unmountDashboard();
-            return;
-        }
-        applyThemeClass(root);
-        if (activePollInFlight) return;
-        activePollInFlight = true;
-        try {
-            const client = await getApiClient();
-            const data = await apiFetch("LuminaEmby/ActiveTasks");
-            if (dashState.mountedEl !== root || !isVisible(root)) return;
-            const panel = root.querySelector("#lumina-dash-active");
-            if (!panel) return;
-            dashState.lastActiveData = data;
-            renderDashboardSummary(root, g(dashState.cachedData, "summary", {}));
-            const isAny = !!g(data, "isAnyRunning", false);
-            const items = g(data, "items", []) || [];
-
-            const html = !isAny && items.length === 0
-                ? `<div class="lumina-active-idle"><span class="lumina-dot"></span><span>${esc(t("activeIdle"))}</span></div>`
-                : `<div class="lumina-active-head">
-                     <span class="lumina-dot lumina-dot-live"></span><span>${esc(t("activeRunning", items.length))}</span>
-                   </div>
-                   ${g(data, "subtitleActiveCount", 0) > 0 ? `<div class="lumina-active-summary">${esc(subtitleActiveSummary(data))}</div>` : ""}
-                   <div class="lumina-active-list">${items.map((it) => renderActiveTaskItemHtml(it, client, placeholderSvg())).join("")}</div>`;
-            setHtmlIfChanged(panel, html);
-
-            if (dashState.wasRunning && !isAny) refreshDashboardData(true);
-            dashState.wasRunning = isAny;
-        } catch (_) {
-        } finally {
-            activePollInFlight = false;
-        }
-    }
-
-    async function refreshDashboardData(forceRefresh) {
-        const root = dashState.mountedEl;
-        if (!root || !isVisible(root)) return;
-        try {
-            const client = await getApiClient();
-            const data = await apiFetch("LuminaEmby/Overview", {
-                query: { pageSize: 1000, forceRefresh: forceRefresh ? "true" : undefined }
-            });
-            dashState.cachedData = data;
-            dashState.cachedClient = client;
-            renderDashboardSummary(root, g(data, "summary", {}));
-            renderDashboardShelvesLocal(root, client, g(data, "libraries", []) || []);
-            scheduleViewportResync();
-        } catch (err) {
-            const sh = root.querySelector("#lumina-dash-shelves");
-            if (sh && !dashState.cachedData) {
-                sh.innerHTML = `<div class="lumina-banner lumina-banner-err">${esc(t("loadDashErr", err.message))}</div>`;
-            }
-        }
-    }
-
-    function renderDashboardSummary(root, sum) {
-        sum = Object.assign({}, sum);
-        const live = dashState.lastActiveData;
-        if (live) {
-            ["introRunning", "introPercent", "introStatusText", "subtitleRunning", "subtitlePercent", "subtitleStatusText", "subtitleAutoCount"].forEach((key) => {
-                const value = g(live, key, undefined);
-                if (value !== undefined) sum[key] = value;
-            });
-        }
-        const introRunning = !!g(sum, "introRunning", false);
-        const introPct = Math.max(0, Math.min(100, Number(g(sum, "introPercent", 0)) || 0));
-        const subRunning = !!g(sum, "subtitleRunning", false);
-        const subPct = Math.max(0, Math.min(100, Number(g(sum, "subtitlePercent", 0)) || 0));
-        const subAuto = Number(g(sum, "subtitleAutoCount", 0)) || 0;
-        const searchIdx = !!g(sum, "searchIndexing", false);
-
-        dashState.introRunning = introRunning;
-        dashState.searchIndexing = searchIdx;
-
-        const top = root.querySelector("#lumina-dash-top");
-        if (top) {
-            setHtmlIfChanged(top, `<div class="lumina-top-grid">
-  <div class="lumina-stat-card">
-    <div class="lumina-stat-head">
-      <span>${esc(t("dashIntroTitle"))}</span>
-      <span class="lumina-badge ${introRunning ? "lumina-b-accent" : ""}">${esc(introRunning ? introPct + "%" : t("dashReady"))}</span>
-    </div>
-    <div class="lumina-stat-text" title="${esc(g(sum, "introStatusText", ""))}">${esc(g(sum, "introStatusText", t("dashIdle")))}</div>
-  </div>
-  <div class="lumina-stat-card">
-    <div class="lumina-stat-head">
-      <span>${esc(t("dashSubTitle"))}</span>
-      <span class="lumina-badge ${subRunning || subAuto > 0 ? "lumina-b-accent" : ""}">${esc(subRunning ? subPct + "%" : t("dashAutoCount", subAuto))}</span>
-    </div>
-    <div class="lumina-stat-text" title="${esc(g(sum, "subtitleStatusText", ""))}">${esc(g(sum, "subtitleStatusText", t("dashIdle")))}</div>
-  </div>
-  <div class="lumina-stat-card">
-    <div class="lumina-stat-head">
-      <span>${esc(t("dashSearchTitle"))}</span>
-      <span class="lumina-badge ${searchIdx ? "lumina-b-accent" : ""}">${esc(searchIdx ? t("dashIndexing") : t("dashReady"))}</span>
-    </div>
-    <div class="lumina-stat-text" title="${esc(g(sum, "searchStatusText", ""))}">${esc(g(sum, "searchStatusText", t("dashReady")))}</div>
-  </div>
-</div>`);
-        }
-        syncDashboardActionButtons(root);
-    }
-
-    function renderDashboardShelvesLocal(root, client, libs) {
-        const container = root.querySelector("#lumina-dash-shelves");
-        if (!container) return;
-        syncDashboardLibrarySelect(root, libs);
-        if (!libs.length) {
-            container.innerHTML = `<div class="lumina-shelf"><div class="lumina-empty">${esc(t("emptyShelves"))}</div></div>`;
-            return;
-        }
-
-        const ps = getEffectiveDashPageSize();
-        const psMode = String(dashState.pageSizeMode || "auto");
-        const autoN = Math.max(6, Number(dashState.autoPageSize) || 8);
-        const ph = placeholderSvg();
-        const q = (dashState.searchQuery || "").trim().toLowerCase();
-        const selLib = dashState.selectedLibrary || "ALL";
-
-        const filteredLibs = libs
-            .filter((lib) => selLib === "ALL" || String(g(lib, "libraryId", "")) === selLib)
-            .map((lib) => {
-                const rawSeries = g(lib, "series", []) || [];
-                const matched = q
-                    ? rawSeries.filter((s) => String(g(s, "seriesName", "")).toLowerCase().indexOf(q) >= 0)
-                    : rawSeries;
-                return { lib, matched };
-            })
-            .filter((entry) => !q || entry.matched.length > 0);
-
-        if (!filteredLibs.length) {
-            container.innerHTML = `<div class="lumina-shelf"><div class="lumina-empty"><div>${esc(t("dashNoMatch"))}</div><div class="lumina-empty-actions"><button type="button" class="lumina-btn lumina-btn-sm" id="lumina-dash-reset-filter">${esc(t("btnResetFilter"))}</button></div></div></div>`;
-            const resetBtn = container.querySelector("#lumina-dash-reset-filter");
-            if (resetBtn) {
-                resetBtn.addEventListener("click", () => {
-                    dashState.searchQuery = "";
-                    dashState.selectedLibrary = "ALL";
-                    dashState.libPages = {};
-                    const sEl = root.querySelector("#lumina-dash-search");
-                    if (sEl) sEl.value = "";
-                    const lEl = root.querySelector("#lumina-dash-lib-filter");
-                    if (lEl) lEl.value = "ALL";
-                    renderDashboardShelvesLocal(root, client, libs);
-                });
-            }
-            return;
-        }
-
-        container.innerHTML = filteredLibs
-            .map(({ lib, matched }) => {
-                const libId = String(g(lib, "libraryId", ""));
-                const allSeries = matched;
-                const totalSeries = q ? allSeries.length : Number(g(lib, "totalSeries", allSeries.length)) || allSeries.length;
-                const totalPages = Math.max(1, Math.ceil(allSeries.length / ps));
-                const page = Math.max(1, Math.min(totalPages, Number(dashState.libPages[libId] || 1)));
-                dashState.libPages[libId] = page;
-                const series = allSeries.slice((page - 1) * ps, page * ps);
-
-                const cardsHtml = series
-                    .map((s) => {
-                        const sid = g(s, "seriesId");
-                        const sname = g(s, "seriesName", "");
-                        const img = posterUrl(client, sid, g(s, "primaryImageTag"));
-                        const pct = Math.max(0, Math.min(100, Number(g(s, "introPercent", 0)) || 0));
-                        const autoOn = !!g(s, "subtitleAutoEnabled", false);
-                        const active = !!g(s, "isActive", false);
-                        const extCnt = Number(g(s, "subtitleExternalCount", 0)) || 0;
-                        const embCnt = Number(g(s, "subtitleEmbeddedCount", 0)) || 0;
-                        const srcCnt = Number(g(s, "subtitleSourceCount", extCnt + embCnt)) || 0;
-                        const transCnt = Number(g(s, "subtitleTranslatedCount", 0)) || 0;
-                        const subSummary =
-                            extCnt > 0 && embCnt > 0
-                                ? t("cardSubBoth", srcCnt, extCnt, embCnt, transCnt)
-                                : embCnt > 0
-                                  ? t("cardSubEmb", embCnt, transCnt)
-                                  : t("cardSubExt", extCnt, transCnt);
-                        return `<div class="lumina-card ${active ? "lumina-card-active" : ""}">
-                          <img class="lumina-poster" src="${esc(img)}" loading="lazy" onerror="this.src='${ph}'" alt=""/>
-                          <div class="lumina-card-body">
-                            <div>
-                              <div class="lumina-card-title lumina-ellipsis" title="${esc(sname)}">${esc(sname)}</div>
-                              <div class="lumina-bar"><div class="lumina-bar-fill" style="width:${pct}%"></div></div>
-                              <div class="lumina-card-meta">${esc(
-                                  t("cardIntroMeta", g(s, "analyzedEpisodes", 0), g(s, "totalEpisodes", 0), g(s, "introCount", 0), g(s, "outroCount", 0))
-                              )}</div>
-                              <div class="lumina-card-meta lumina-ellipsis" title="${esc(subSummary)}">${esc(subSummary)}${
-                            active && g(s, "activeText") ? " · " + esc(g(s, "activeText")) : ""
-                        }</div>
-                            </div>
-                            <div class="lumina-card-foot">
-                              <button type="button" class="lumina-btn lumina-btn-sm lumina-btn-toggle ${
-                                  autoOn ? "lumina-toggle-on" : ""
-                              }" data-toggle-auto="${esc(sid)}" data-enabled="${autoOn ? "1" : "0"}">${
-                            autoOn ? ICONS.check : ""
-                        }<span>${esc(autoOn ? t("autoOn") : t("autoOff"))}</span></button>
-                              <button type="button" class="lumina-btn lumina-btn-sm lumina-btn-detail" data-ep-detail="${esc(
-                                  sid
-                              )}" data-ep-name="${esc(sname)}">${ICONS.list}<span>${esc(t("btnEpDetail"))}</span></button>
-                            </div>
-                          </div>
-                        </div>`;
-                    })
-                    .join("");
-
-                const showPager = totalPages > 1 || allSeries.length > 6;
-                const pagerHtml = showPager
-                    ? `<div class="lumina-pager">
-      ${
-          totalPages > 1
-              ? `<button type="button" class="lumina-btn lumina-btn-sm" data-lib-prev="${esc(libId)}" ${page <= 1 ? "disabled" : ""}>${
-                    ICONS.prev
-                }<span>${esc(t("btnPrev"))}</span></button>
-      <span class="lumina-pager-label">${esc(t("pageLabel", page, totalPages))}</span>
-      <button type="button" class="lumina-btn lumina-btn-sm" data-lib-next="${esc(libId)}" ${page >= totalPages ? "disabled" : ""}><span>${esc(
-                    t("btnNext")
-                )}</span>${ICONS.next}</button>`
-              : ""
-      }
-      <select class="lumina-select lumina-select-sm" data-page-size="1" title="${esc(t("pageSizeTitle"))}">
-        <option value="auto"${psMode === "auto" ? " selected" : ""}>${esc(t("perPageAutoVal", autoN))}</option>
-        <option value="6"${psMode === "6" ? " selected" : ""}>${esc(t("perPage", 6))}</option>
-        <option value="8"${psMode === "8" ? " selected" : ""}>${esc(t("perPage", 8))}</option>
-        <option value="12"${psMode === "12" ? " selected" : ""}>${esc(t("perPage", 12))}</option>
-        <option value="16"${psMode === "16" ? " selected" : ""}>${esc(t("perPage", 16))}</option>
-        <option value="24"${psMode === "24" ? " selected" : ""}>${esc(t("perPage", 24))}</option>
-      </select>
-    </div>`
-                    : "";
-
-                return `<div class="lumina-shelf" data-lib-id="${esc(libId)}">
-  <div class="lumina-shelf-head">
-    <div class="lumina-shelf-title">
-      <span>${esc(g(lib, "libraryName", ""))}</span>
-      <span class="lumina-badge lumina-b-accent">${g(lib, "percent", 0)}%</span>
-      <span class="lumina-shelf-stats">${esc(
-          t(
-              "libStats",
-              totalSeries,
-              g(lib, "analyzedEpisodes", 0),
-              g(lib, "totalEpisodes", 0),
-              g(lib, "introCount", 0),
-              g(lib, "outroCount", 0),
-              g(lib, "translatedSubtitlesCount", 0)
-          )
-      )}</span>
-    </div>
-    ${pagerHtml}
-  </div>
-  <div class="lumina-cards">${cardsHtml}</div>
-</div>`;
-            })
-            .join("");
-
-        container.querySelectorAll("[data-lib-prev]").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const id = btn.getAttribute("data-lib-prev");
-                dashState.libPages[id] = Math.max(1, (dashState.libPages[id] || 1) - 1);
-                renderDashboardShelvesLocal(root, client, libs);
-            });
-        });
-        container.querySelectorAll("[data-lib-next]").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const id = btn.getAttribute("data-lib-next");
-                dashState.libPages[id] = (dashState.libPages[id] || 1) + 1;
-                renderDashboardShelvesLocal(root, client, libs);
-            });
-        });
-        container.querySelectorAll("[data-page-size]").forEach((sel) => {
-            sel.addEventListener("change", () => {
-                dashState.pageSizeMode = sel.value || "auto";
-                dashState.libPages = {};
-                renderDashboardShelvesLocal(root, client, libs);
-            });
-        });
-        container.querySelectorAll("[data-toggle-auto]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-                const sid = Number(btn.getAttribute("data-toggle-auto"));
-                const next = btn.getAttribute("data-enabled") !== "1";
-                btn.disabled = true;
-                try {
-                    await apiFetch("LuminaEmby/Subtitles/ToggleAutoSeries", {
-                        method: "POST",
-                        body: { SeriesId: sid, Enabled: next }
-                    });
-                    libs.forEach((l) => {
-                        (g(l, "series", []) || []).forEach((s) => {
-                            if (Number(g(s, "seriesId")) === sid) {
-                                s.SubtitleAutoEnabled = next;
-                                s.subtitleAutoEnabled = next;
-                            }
-                        });
-                    });
-                    renderDashboardShelvesLocal(root, client, libs);
-                    refreshDashboardData(false);
-                } catch (err) {
-                    showToast(t("toggleAutoErr", err.message), true);
-                    btn.disabled = false;
-                }
-            });
-        });
-        container.querySelectorAll("[data-ep-detail]").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                openSeriesEpisodesModal(
-                    btn.getAttribute("data-ep-detail"),
-                    btn.getAttribute("data-ep-name"),
-                    () => refreshDashboardData(true)
-                );
-            });
-        });
-    }
-
-    // ==================== 8. Logs ====================
-    const logsState = {
-        mountedEl: null,
-        mountedContainer: null,
-        category: "ALL",
-        result: "ALL",
-        search: "",
-        page: 1,
-        pageSize: 20
-    };
-
-    function renderLogsSkeleton(root) {
-        root.innerHTML = `
-<div class="lumina-shell-head">
-  <div class="lumina-logs-bar">
-    <div class="lumina-logs-filters">
-      <select id="lumina-log-cat" class="lumina-select">
-        <option value="ALL">${esc(t("logCatAll"))}</option>
-        <option value="IntroSkip">${esc(t("logCatIntro"))}</option>
-        <option value="Subtitle">${esc(t("logCatSub"))}</option>
-        <option value="Search">${esc(t("logCatSearch"))}</option>
-      </select>
-      <select id="lumina-log-res" class="lumina-select">
-        <option value="ALL">${esc(t("logResAll"))}</option>
-        <option value="Success">${esc(t("logResSuccess"))}</option>
-        <option value="Failed">${esc(t("logResFailed"))}</option>
-        <option value="Skipped">${esc(t("logResSkipped"))}</option>
-        <option value="Cancelled">${esc(t("logResCancelled"))}</option>
-      </select>
-      <input id="lumina-log-q" class="lumina-input lumina-logs-search" type="search" placeholder="${esc(t("logSearchPlaceholder"))}"/>
-      <button type="button" class="lumina-btn lumina-btn-primary" id="lumina-log-search">${ICONS.search}<span>${esc(t("btnQuery"))}</span></button>
-    </div>
-    <div class="lumina-logs-actions">
-      <button type="button" class="lumina-btn" id="lumina-log-refresh">${ICONS.refresh}<span>${esc(t("btnRefresh"))}</span></button>
-      <button type="button" class="lumina-btn lumina-btn-danger" id="lumina-log-clear">${ICONS.trash}<span>${esc(t("btnClearLogs"))}</span></button>
-    </div>
-  </div>
-</div>
-<div class="lumina-table-wrap" id="lumina-logs-table"><div class="lumina-empty">${esc(t("logLoading"))}</div></div>
-<div class="lumina-shell-foot lumina-logs-footer">
-  <span class="lumina-logs-summary" id="lumina-logs-summary"></span>
-  <div class="lumina-pager" id="lumina-logs-pager"></div>
-</div>`;
-
-        isolateWheelScroll(root);
-
-        const catEl = root.querySelector("#lumina-log-cat");
-        const resEl = root.querySelector("#lumina-log-res");
-        const qEl = root.querySelector("#lumina-log-q");
-        catEl.value = logsState.category;
-        resEl.value = logsState.result;
-        qEl.value = logsState.search;
-
-        const doQuery = (resetPage) => {
-            logsState.category = catEl.value;
-            logsState.result = resEl.value;
-            logsState.search = qEl.value.trim();
-            if (resetPage) logsState.page = 1;
-            refreshLogsData();
-        };
-
-        catEl.addEventListener("change", () => doQuery(true));
-        resEl.addEventListener("change", () => doQuery(true));
-        qEl.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") {
-                e.preventDefault();
-                doQuery(true);
-            }
-        });
-        root.querySelector("#lumina-log-search").addEventListener("click", () => doQuery(true));
-        root.querySelector("#lumina-log-refresh").addEventListener("click", () => doQuery(false));
-        root.querySelector("#lumina-log-clear").addEventListener("click", async () => {
-            if (!window.confirm(t("logConfirmClear"))) return;
-            try {
-                await apiFetch("LuminaEmby/Logs/Clear", { method: "POST" });
-                showToast(t("toastLogsCleared"));
-                logsState.page = 1;
-                refreshLogsData();
-            } catch (err) {
-                showToast(t("toastLogsClearErr", err.message), true);
-            }
-        });
-    }
-
-    async function mountLogs(pageEl) {
-        injectStyles();
-        refreshCurrentLang();
-        const formHost =
-            pageEl.querySelector("form.genericEditForm") ||
-            pageEl.querySelector(".genericEditContainer") ||
-            pageEl.querySelector(".genericEditForm") ||
-            pageEl.querySelector("form");
-        if (!formHost || !formHost.parentNode) return;
-
-        let root = pageEl.querySelector("#lumina-logs-root");
-        if (root && logsState.mountedEl === root) {
-            applyThemeClass(root);
-            syncViewportShell(pageEl, root, "logs");
-            return;
-        }
-
-        formHost.classList.add("lumina-genericui-hidden");
-        if (!root) {
-            root = document.createElement("div");
-            root.id = "lumina-logs-root";
-            root.className = "lumina-root lumina-shell lumina-logs-shell";
-            formHost.parentNode.insertBefore(root, formHost);
-        } else {
-            root.classList.add("lumina-root", "lumina-shell", "lumina-logs-shell");
-        }
-        applyThemeClass(root);
-        logsState.mountedEl = root;
-        logsState.mountedContainer = pageEl;
-
-        renderLogsSkeleton(root);
-        syncViewportShell(pageEl, root, "logs");
-        scheduleViewportResync();
-        await refreshLogsData();
-        scheduleViewportResync();
-    }
-
-    async function refreshLogsData() {
-        const root = logsState.mountedEl;
-        if (!root || !isVisible(root)) return;
-        applyThemeClass(root);
-        const wrap = root.querySelector("#lumina-logs-table");
-        const pager = root.querySelector("#lumina-logs-pager");
-        const summaryEl = root.querySelector("#lumina-logs-summary");
-        try {
-            const data = await apiFetch("LuminaEmby/Logs", {
-                query: {
-                    category: logsState.category,
-                    result: logsState.result,
-                    search: logsState.search,
-                    page: logsState.page,
-                    pageSize: logsState.pageSize
-                }
-            });
-            const items = g(data, "items", []) || [];
-            const page = Number(g(data, "page", 1)) || 1;
-            const totalPages = Math.max(1, Number(g(data, "totalPages", 1)) || 1);
-            const totalCount = Number(g(data, "totalCount", 0)) || 0;
-            logsState.page = page;
-
-            if (!items.length) {
-                wrap.innerHTML = `<div class="lumina-empty">${esc(t("logEmpty"))}</div>`;
-            } else {
-                const thTime = esc(t("thTime"));
-                const thModule = esc(t("thModule"));
-                const thTarget = esc(t("thTarget"));
-                const thContent = esc(t("thContent"));
-                const thResult = esc(t("thResult"));
-                const thDuration = esc(t("thDuration"));
-                wrap.innerHTML = `<table class="lumina-table">
-<thead><tr><th>${thTime}</th><th>${thModule}</th><th>${thTarget}</th><th>${thContent}</th><th>${thResult}</th><th style="text-align:right">${thDuration}</th></tr></thead>
-<tbody>${items
-                    .map((it) => {
-                        const res = String(g(it, "result", ""));
-                        const badgeCls =
-                            res === "Success" ? "lumina-b-accent" : res === "Failed" ? "lumina-b-danger" : "";
-                        const target = [g(it, "seriesName", ""), g(it, "episodeLabel", "")].filter(Boolean).join(" · ") || "-";
-                        return `<tr>
-                          <td class="lumina-td-muted" data-label="${thTime}">${esc(g(it, "createdAtText", ""))}</td>
-                          <td class="lumina-td-nowrap" data-label="${thModule}"><span class="lumina-badge">${esc(
-                              g(it, "categoryLabel") || g(it, "category", "")
-                          )}</span></td>
-                          <td class="lumina-td-target" data-label="${thTarget}">${esc(target)}</td>
-                          <td class="lumina-td-content" data-label="${thContent}">${esc(g(it, "content", ""))}</td>
-                          <td class="lumina-td-nowrap" data-label="${thResult}"><span class="lumina-badge ${badgeCls}">${esc(
-                              g(it, "resultLabel") || res
-                          )}</span></td>
-                          <td class="lumina-td-dur" data-label="${thDuration}">${esc(fmtDuration(g(it, "durationMs", 0)))}</td>
-                        </tr>`;
-                    })
-                    .join("")}</tbody></table>`;
-                wrap.scrollTop = 0;
-            }
-
-            if (summaryEl) {
-                summaryEl.textContent = t("logSummaryCount", totalCount, page, totalPages);
-            }
-
-            const lps = Number(logsState.pageSize) || 20;
-            pager.innerHTML = `
-<select id="lumina-log-pagesize" class="lumina-select lumina-select-sm" title="${esc(t("pageSizeTitle"))}">
-  <option value="15"${lps === 15 ? " selected" : ""}>${esc(t("logPerPage", 15))}</option>
-  <option value="20"${lps === 20 ? " selected" : ""}>${esc(t("logPerPage", 20))}</option>
-  <option value="30"${lps === 30 ? " selected" : ""}>${esc(t("logPerPage", 30))}</option>
-  <option value="50"${lps === 50 ? " selected" : ""}>${esc(t("logPerPage", 50))}</option>
-</select>
-<button type="button" class="lumina-btn lumina-btn-sm" id="lumina-log-prev" ${page <= 1 ? "disabled" : ""}>${ICONS.prev}<span>${esc(t("btnPrev"))}</span></button>
-<button type="button" class="lumina-btn lumina-btn-sm" id="lumina-log-next" ${page >= totalPages ? "disabled" : ""}><span>${esc(t("btnNext"))}</span>${ICONS.next}</button>`;
-            const psSel = pager.querySelector("#lumina-log-pagesize");
-            if (psSel) {
-                psSel.addEventListener("change", () => {
-                    logsState.pageSize = Number(psSel.value) || 20;
-                    logsState.page = 1;
-                    refreshLogsData();
-                });
-            }
-            pager.querySelector("#lumina-log-prev").addEventListener("click", () => {
-                if (logsState.page > 1) {
-                    logsState.page--;
-                    refreshLogsData();
-                }
-            });
-            pager.querySelector("#lumina-log-next").addEventListener("click", () => {
-                if (logsState.page < totalPages) {
-                    logsState.page++;
-                    refreshLogsData();
-                }
-            });
-        } catch (err) {
-            wrap.innerHTML = `<div class="lumina-banner lumina-banner-err">${esc(t("logLoadErr", err.message))}</div>`;
-        }
-    }
-
-    // ==================== 9. Fluid Viewport, Bounded Scroll & Settings Enhancer ====================
+    // ==================== 6. Viewport Layout Polish & Subtitle Settings Enhancer ====================
     const viewportState = {
         activeTab: null,
         activeShell: null,
@@ -3067,7 +2196,8 @@ ${translatedHtml}
         managedTabs: new Set(),
         managedWideTabs: new Set(),
         managedSettingsTabs: new Set(),
-        managedSettingsShells: new Set()
+        managedSettingsShells: new Set(),
+        managedNativeShells: new Set()
     };
 
     function hasFocusedSettingsSelect(container) {
@@ -3099,9 +2229,18 @@ ${translatedHtml}
 
     function setAttrIfChanged(el, attr, val) {
         if (!el) return;
-        if (el.getAttribute(attr) !== val) {
+        if (val === "" || val === null || val === undefined) {
+            if (el.hasAttribute(attr)) el.removeAttribute(attr);
+        } else if (el.getAttribute(attr) !== val) {
             el.setAttribute(attr, val);
         }
+    }
+
+    function toggleClassIfChanged(el, cls, on) {
+        if (!el || !el.classList) return;
+        const has = el.classList.contains(cls);
+        if (on && !has) el.classList.add(cls);
+        else if (!on && has) el.classList.remove(cls);
     }
 
     function syncClassSet(managedSet, nextSet, clsName) {
@@ -3156,6 +2295,21 @@ ${translatedHtml}
         }
     }
 
+    function cleanupSettingsShell(el) {
+        if (!el || !el.classList) return;
+        el.classList.remove("lumina-settings-shell", "lumina-light");
+        el.style.removeProperty("--lm-shell-height");
+        el.style.removeProperty("--lm-top-offset");
+        el.removeAttribute("data-lm-w");
+        el.removeAttribute("data-lm-h");
+    }
+
+    function cleanupNativeShell(el) {
+        if (!el || !el.classList) return;
+        el.classList.remove("lumina-native-shell", "lumina-light");
+        el.removeAttribute("data-lm-w");
+    }
+
     function releaseAllLayoutHosts() {
         clearResyncTimers();
         disconnectResizeObserver();
@@ -3172,19 +2326,15 @@ ${translatedHtml}
             syncClassSet(viewportState.managedWideTabs, empty, "lumina-mode-wide");
             syncClassSet(viewportState.managedSettingsTabs, empty, "lumina-mode-settings");
 
-            viewportState.managedSettingsShells.forEach((el) => {
-                if (el && el.classList) {
-                    el.classList.remove("lumina-settings-shell", "lumina-light");
-                    el.style.removeProperty("--lm-shell-height");
-                    el.style.removeProperty("--lm-top-offset");
-                    el.removeAttribute("data-lm-w");
-                    el.removeAttribute("data-lm-h");
-                }
-            });
+            viewportState.managedSettingsShells.forEach(cleanupSettingsShell);
             viewportState.managedSettingsShells.clear();
+
+            viewportState.managedNativeShells.forEach(cleanupNativeShell);
+            viewportState.managedNativeShells.clear();
 
             if (viewportState.activeShell) {
                 viewportState.activeShell.style.removeProperty("--lm-top-offset");
+                viewportState.activeShell.style.removeProperty("--lm-shell-height");
             }
 
             viewportState.activeTab = null;
@@ -3299,7 +2449,9 @@ ${translatedHtml}
         if (!shellEl || !isVisible(shellEl)) return;
         // Moving a focused native select's ancestors dismisses/reopens its popup on Chromium.
         // Defer layout until focusout; never reset margins or repaint options while it is in use.
-        if (mode === "settings" && viewportState.activeShell === shellEl && hasFocusedSettingsSelect(shellEl)) return;
+        if ((mode === "settings" || mode === "wide") && viewportState.activeShell === shellEl && hasFocusedSettingsSelect(shellEl)) {
+            return;
+        }
         withObserverPaused(() => {
             viewportState.activeTab = tabContainer || shellEl.closest(".tabContent, .view, .page");
             viewportState.activeShell = shellEl;
@@ -3323,15 +2475,38 @@ ${translatedHtml}
             }
 
             if (mode === "settings") {
-                if (!shellEl.classList.contains("lumina-settings-shell")) {
-                    shellEl.classList.add("lumina-settings-shell");
-                }
+                viewportState.managedNativeShells.forEach((el) => {
+                    cleanupNativeShell(el);
+                    viewportState.managedNativeShells.delete(el);
+                });
+                viewportState.managedSettingsShells.forEach((el) => {
+                    if (el !== shellEl) {
+                        cleanupSettingsShell(el);
+                        viewportState.managedSettingsShells.delete(el);
+                    }
+                });
+                toggleClassIfChanged(shellEl, "lumina-settings-shell", true);
                 applyThemeClass(shellEl);
                 isolateWheelScroll(shellEl);
                 viewportState.managedSettingsShells.add(shellEl);
+            } else {
+                viewportState.managedSettingsShells.forEach((el) => {
+                    cleanupSettingsShell(el);
+                    viewportState.managedSettingsShells.delete(el);
+                });
+                viewportState.managedNativeShells.forEach((el) => {
+                    if (el !== shellEl) {
+                        cleanupNativeShell(el);
+                        viewportState.managedNativeShells.delete(el);
+                    }
+                });
+                toggleClassIfChanged(shellEl, "lumina-native-shell", true);
+                applyThemeClass(shellEl);
+                viewportState.managedNativeShells.add(shellEl);
             }
 
-            // Walk every ancestor inside Emby's view/page and dynamically unlock width & lock outer vertical scrollers
+            // Walk ancestors inside Emby's view/page to unlock narrow width wrappers;
+            // only lock outer vertical scrollers on Settings tabs (shared native Dashboard/Logs/UserSub keep native scrolling!)
             const pageRoot = shellEl.closest(".view, .page");
             let cur = shellEl.parentElement;
             let depth = 0;
@@ -3361,21 +2536,23 @@ ${translatedHtml}
                 }
 
                 if (cur.classList.contains("scrollSlider") || cur.classList.contains("scrollSliderY")) {
-                    nextSliders.add(cur);
+                    if (mode === "settings") nextSliders.add(cur);
                     if (hasDrawerOffset) nextPadR.add(cur);
                     else nextPadX.add(cur);
                 }
 
-                const isEmbyScroller =
-                    cur.getAttribute("is") === "emby-scroller" ||
-                    cur.classList.contains("scrollFrameY") ||
-                    cur.classList.contains("scrollY") ||
-                    cs.overflowY === "auto" ||
-                    cs.overflowY === "scroll";
+                if (mode === "settings") {
+                    const isEmbyScroller =
+                        cur.getAttribute("is") === "emby-scroller" ||
+                        cur.classList.contains("scrollFrameY") ||
+                        cur.classList.contains("scrollY") ||
+                        cs.overflowY === "auto" ||
+                        cs.overflowY === "scroll";
 
-                if (isEmbyScroller) {
-                    nextLocked.add(cur);
-                    if (cur.scrollTop !== 0) cur.scrollTop = 0;
+                    if (isEmbyScroller) {
+                        nextLocked.add(cur);
+                        if (cur.scrollTop !== 0) cur.scrollTop = 0;
+                    }
                 }
 
                 if (isPageNode) break;
@@ -3394,47 +2571,45 @@ ${translatedHtml}
             syncClassSet(viewportState.managedWideTabs, nextWideTabs, "lumina-mode-wide");
             syncClassSet(viewportState.managedSettingsTabs, nextSettingsTabs, "lumina-mode-settings");
 
-            const { headerBottom, bottomReserve } = measureEmbyChromeBounds();
             let rect = shellEl.getBoundingClientRect();
-            const previousOffset = parseFloat(shellEl.style.getPropertyValue("--lm-top-offset")) || 0;
-            const naturalTop = rect.top - previousOffset;
-            const nextOffset = headerBottom > 0 ? Math.max(0, Math.ceil(headerBottom + 6 - naturalTop)) : 0;
-            if (nextOffset !== previousOffset) {
-                setStylePropIfChanged(shellEl, "--lm-top-offset", nextOffset ? nextOffset + "px" : "");
-                rect = shellEl.getBoundingClientRect();
-            }
 
-            const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-            const extFooterH = mode === "settings" ? measureExternalFooterHeight(viewportState.activeTab, shellEl) : 0;
-            const bottomGap = window.innerWidth <= 640 ? 8 : 14;
-            const effectiveTop = Math.max(rect.top, headerBottom > 0 ? headerBottom + 6 : 0);
-            const availH = Math.max(180, Math.floor(vh - effectiveTop - extFooterH - bottomReserve - bottomGap));
+            if (mode === "settings") {
+                const { headerBottom, bottomReserve } = measureEmbyChromeBounds();
+                const previousOffset = parseFloat(shellEl.style.getPropertyValue("--lm-top-offset")) || 0;
+                const naturalTop = rect.top - previousOffset;
+                const nextOffset = headerBottom > 0 ? Math.max(0, Math.ceil(headerBottom + 6 - naturalTop)) : 0;
+                if (nextOffset !== previousOffset) {
+                    setStylePropIfChanged(shellEl, "--lm-top-offset", nextOffset ? nextOffset + "px" : "");
+                    rect = shellEl.getBoundingClientRect();
+                }
 
-            const prevH = parseFloat(shellEl.style.getPropertyValue("--lm-shell-height")) || 0;
-            if (Math.abs(availH - prevH) >= 2) {
-                setStylePropIfChanged(shellEl, "--lm-shell-height", availH + "px");
+                const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+                const extFooterH = measureExternalFooterHeight(viewportState.activeTab, shellEl);
+                const bottomGap = window.innerWidth <= 640 ? 8 : 14;
+                const effectiveTop = Math.max(rect.top, headerBottom > 0 ? headerBottom + 6 : 0);
+                const availH = Math.max(180, Math.floor(vh - effectiveTop - extFooterH - bottomReserve - bottomGap));
+
+                const prevH = parseFloat(shellEl.style.getPropertyValue("--lm-shell-height")) || 0;
+                if (Math.abs(availH - prevH) >= 2) {
+                    setStylePropIfChanged(shellEl, "--lm-shell-height", availH + "px");
+                }
+
+                const hTier = availH < 540 ? "short" : availH < 820 ? "normal" : "tall";
+                setAttrIfChanged(shellEl, "data-lm-h", hTier);
+            } else {
+                setStylePropIfChanged(shellEl, "--lm-top-offset", "");
+                setStylePropIfChanged(shellEl, "--lm-shell-height", "");
+                setAttrIfChanged(shellEl, "data-lm-h", "");
             }
 
             const shellW = Math.round(rect.width || shellEl.clientWidth || window.innerWidth || 1024);
             const wTier = shellW < 560 ? "xs" : shellW < 780 ? "sm" : shellW < 1180 ? "md" : shellW < 1480 ? "lg" : "xl";
-            const hTier = availH < 540 ? "short" : availH < 820 ? "normal" : "tall";
             setAttrIfChanged(shellEl, "data-lm-w", wTier);
-            setAttrIfChanged(shellEl, "data-lm-h", hTier);
 
             if (mode === "settings") {
                 layoutSettingsForm(shellEl);
-            } else if (mode === "dashboard" && dashState.pageSizeMode === "auto") {
-                const nextAuto = computeAutoDashPageSize(shellW, availH);
-                if (nextAuto !== dashState.autoPageSize) {
-                    dashState.autoPageSize = nextAuto;
-                    if (dashState.cachedData && dashState.cachedClient) {
-                        renderDashboardShelvesLocal(
-                            shellEl,
-                            dashState.cachedClient,
-                            g(dashState.cachedData, "libraries", []) || []
-                        );
-                    }
-                }
+            } else {
+                layoutNativeForm(shellEl);
             }
 
             ensureResizeObservers(shellEl);
@@ -3458,8 +2633,8 @@ ${translatedHtml}
             if (elemChildren.length === 1) {
                 const only = elemChildren[0];
                 if (
-                    !only.matches(".inputContainer, .selectContainer, .checkboxContainer, .textareaContainer") &&
-                    only.querySelectorAll("input, select, textarea, button").length >= 2
+                    !only.matches(".inputContainer, .selectContainer, .checkboxContainer, .textareaContainer, .paperList, .genericList") &&
+                    only.querySelectorAll("input, select, textarea, button, .listItem, .statusItem, .paperList").length >= 2
                 ) {
                     candidate = only;
                     continue;
@@ -3468,6 +2643,137 @@ ${translatedHtml}
             break;
         }
         return candidate;
+    }
+
+    function isElementHidden(el) {
+        if (!el) return true;
+        if (el.hidden || (el.classList && el.classList.contains("hide"))) return true;
+        if (el.style && el.style.display === "none") return true;
+        return false;
+    }
+
+    function classifyNativeChild(child) {
+        const hasAnyControl = !!child.querySelector("input:not([type='hidden']), select, textarea, button");
+        const isExplicitList =
+            child.matches("[data-id*='List']") || !!child.querySelector("[data-id*='List']");
+        const isExplicitStatus =
+            !isExplicitList &&
+            (child.matches(".statusItem, [data-id*='Status'], [data-id='StatusCard']") ||
+                !!child.querySelector(".statusItem, [data-id*='Status'], [data-id='StatusCard']"));
+        if (isExplicitStatus && !hasAnyControl) return "status";
+
+        const hasList =
+            isExplicitList ||
+            child.matches(".paperList, .genericList") ||
+            !!child.querySelector(".paperList, .genericList");
+        if (hasList) return "list";
+
+        const hasProgress =
+            child.matches(".progressItem, [data-id*='Progress']") ||
+            !!child.querySelector("progress, .itemProgressBar, .progressBar, [role='progressbar']");
+        if (hasProgress && !hasAnyControl) return "progress";
+
+        const txt = (child.textContent || "").trim();
+        const isSpacer =
+            child.classList.contains("spacer") ||
+            child.classList.contains("spacerItem") ||
+            (!hasAnyControl && !child.querySelector(".statusItem, .listItem, .statusText") && txt === "");
+        if (isSpacer) return "spacer";
+
+        const isCaption =
+            child.matches("h1, h2, h3, .sectionTitle, .captionItem, .mainSubTitle, .editorDescription") ||
+            (!hasAnyControl &&
+                !child.querySelector(".statusItem, .listItem, .statusText") &&
+                !!child.querySelector("h1, h2, h3, .sectionTitle, .captionItem"));
+        if (isCaption) return "caption";
+
+        const hasFilterControl =
+            !child.querySelector("textarea") &&
+            !!child.querySelector('select, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])');
+        if (hasFilterControl) return "field";
+
+        const hasButton = child.tagName === "BUTTON" || !!child.querySelector("button[data-data1], .emby-button, button");
+        if (hasButton && !child.querySelector("input:not([type='hidden']), select, textarea")) return "actions";
+
+        const isStatus = !hasAnyControl && !!child.querySelector(".statusText, .listItemBody");
+        if (isStatus) return "status";
+
+        return "other";
+    }
+
+    function applyNativeColSpan(items, spanClass) {
+        items.forEach((el) => {
+            toggleClassIfChanged(el, "lumina-col-6", spanClass === "lumina-col-6");
+            toggleClassIfChanged(el, "lumina-col-4", spanClass === "lumina-col-4");
+            toggleClassIfChanged(el, "lumina-col-3", spanClass === "lumina-col-3");
+        });
+    }
+
+    function layoutNativeGridContainer(gridRoot) {
+        if (!gridRoot) return;
+        const children = Array.prototype.filter.call(
+            gridRoot.children,
+            (ch) => ch.tagName !== "SCRIPT" && ch.tagName !== "STYLE" && !(ch.tagName === "INPUT" && ch.type === "hidden")
+        );
+        if (children.length < 2) return;
+
+        toggleClassIfChanged(gridRoot, "lumina-native-grid", true);
+
+        const visibleEntries = [];
+        let firstCaptionMarked = false;
+
+        children.forEach((child, idx) => {
+            if (isElementHidden(child)) {
+                applyNativeColSpan([child], "");
+                return;
+            }
+            const kind = classifyNativeChild(child);
+            toggleClassIfChanged(child, "lumina-native-list", kind === "list");
+            toggleClassIfChanged(child, "lumina-native-progress", kind === "progress");
+            toggleClassIfChanged(child, "lumina-native-spacer", kind === "spacer");
+            toggleClassIfChanged(child, "lumina-native-caption", kind === "caption");
+            toggleClassIfChanged(child, "lumina-native-field", kind === "field");
+            toggleClassIfChanged(child, "lumina-native-actions", kind === "actions");
+            toggleClassIfChanged(child, "lumina-native-status", kind === "status");
+            const isFirstCap = kind === "caption" && !firstCaptionMarked && idx <= 2;
+            toggleClassIfChanged(child, "lumina-first-section", isFirstCap);
+            if (kind === "caption") firstCaptionMarked = true;
+            visibleEntries.push({ el: child, kind });
+        });
+
+        // Group adjacent visible status cards (2-up or 3-up) and adjacent visible filter fields (2/3/4-up)
+        let i = 0;
+        while (i < visibleEntries.length) {
+            const entry = visibleEntries[i];
+            if (entry.kind === "status" || entry.kind === "field") {
+                let j = i + 1;
+                while (j < visibleEntries.length && visibleEntries[j].kind === entry.kind) {
+                    j++;
+                }
+                const run = visibleEntries.slice(i, j).map((x) => x.el);
+                if (run.length === 2) {
+                    applyNativeColSpan(run, "lumina-col-6");
+                } else if (run.length === 3) {
+                    applyNativeColSpan(run, "lumina-col-4");
+                } else if (entry.kind === "field" && run.length === 4) {
+                    applyNativeColSpan(run, "lumina-col-3");
+                } else {
+                    applyNativeColSpan(run, "");
+                }
+                i = j;
+            } else {
+                applyNativeColSpan([entry.el], "");
+                i++;
+            }
+        }
+    }
+
+    function layoutNativeForm(formEl) {
+        if (!formEl) return;
+        const gridRoot = findSettingsFieldContainer(formEl);
+        if (gridRoot) {
+            layoutNativeGridContainer(gridRoot);
+        }
     }
 
     function enhanceMultiselectGrid(itemEl) {
@@ -3791,61 +3097,62 @@ ${translatedHtml}
         }
     }
 
-    function cleanupCustomRootsIn(container) {
-        if (!container) return;
-        const dr = container.querySelector("#lumina-dashboard-root");
-        if (dr) {
-            if (dashState.mountedEl === dr) unmountDashboard();
-            dr.remove();
-        }
-        const lr = container.querySelector("#lumina-logs-root");
-        if (lr) {
-            if (logsState.mountedEl === lr) {
-                logsState.mountedEl = null;
-                logsState.mountedContainer = null;
-            }
-            lr.remove();
-        }
-        container.querySelectorAll(".lumina-genericui-hidden").forEach((el) => {
-            el.classList.remove("lumina-genericui-hidden");
-        });
-    }
-
-    // ==================== 10. Language-Agnostic Page Watcher ====================
+    // ==================== 7. Language-Agnostic Page Watcher ====================
     function isVisible(el) {
         return !!(el && el.isConnected && !el.closest(".hide") && el.offsetParent !== null);
+    }
+
+    function findPrimaryFormHost(c) {
+        return (
+            c.querySelector("form.genericEditForm") ||
+            c.querySelector("form") ||
+            c.querySelector(".genericEditContainer") ||
+            c.querySelector(".mainContentParent")
+        );
+    }
+
+    function localizeOpenLuminaDialogs() {
+        document.querySelectorAll(".dialog:not(.hide), .formDialog:not(.hide)").forEach((dlg) => {
+            if (!isVisible(dlg)) return;
+            const isLuminaDialog = !!dlg.querySelector(
+                '[data-data1="TranslateSeriesFromDialog"], [data-data1="RefreshSeriesDialog"], [data-data1="FilterEpisodeSubLang"], [data-id="SelectedTrackKey"]'
+            );
+            if (isLuminaDialog) {
+                localizeGenericUiContainer(dlg);
+            }
+        });
     }
 
     function detectPages() {
         if (viewportState.isApplying) return;
         withObserverPaused(() => {
-            const langChanged = refreshCurrentLang();
+            refreshCurrentLang();
             syncAllThemeClasses();
             localizePluginTabs();
 
-            if (dashState.mountedEl && !isVisible(dashState.mountedEl)) unmountDashboard();
-            if (subtitleSettingsState.root && !isVisible(subtitleSettingsState.root)) unmountSubtitleSettingsProgress();
-            if (logsState.mountedEl && !isVisible(logsState.mountedEl)) {
-                logsState.mountedEl = null;
-                logsState.mountedContainer = null;
+            if (subtitleSettingsState.root && !isVisible(subtitleSettingsState.root)) {
+                unmountSubtitleSettingsProgress();
             }
 
             const containers = [];
             const seen = new Set();
             document.querySelectorAll(".tabContent:not(.hide)").forEach((el) => {
-                if (isVisible(el) && !seen.has(el)) {
+                if (isVisible(el) && !el.closest(".dialog, .formDialog") && !seen.has(el)) {
                     seen.add(el);
                     containers.push(el);
                 }
             });
-            if (containers.length === 0) {
-                document.querySelectorAll(".page:not(.hide), .view:not(.hide)").forEach((el) => {
-                    if (isVisible(el) && !seen.has(el)) {
-                        seen.add(el);
-                        containers.push(el);
-                    }
-                });
-            }
+            document.querySelectorAll(".page:not(.hide), .view:not(.hide)").forEach((el) => {
+                if (
+                    isVisible(el) &&
+                    !el.closest(".dialog, .formDialog") &&
+                    !el.querySelector(".tabContent") &&
+                    !seen.has(el)
+                ) {
+                    seen.add(el);
+                    containers.push(el);
+                }
+            });
 
             let matchedLuminaTab = false;
 
@@ -3854,7 +3161,7 @@ ${translatedHtml}
                 const subTitleEl = c.querySelector(".mainSubTitle");
                 const subTitleText = subTitleEl ? (subTitleEl.textContent || "").trim() : "";
 
-                // Identify tabs strictly by CommandIds / field data-id first (immune to language changes!)
+                // Identify pages strictly by unique CommandIds / field data-ids first (immune to language changes)
                 const isIntroTab =
                     !!c.querySelector('[data-data1="ClearIntroCache"], [data-id="EnableIntroOutroTakeover"]') ||
                     subTitleText === "片头片尾" ||
@@ -3872,61 +3179,68 @@ ${translatedHtml}
 
                 if (isIntroTab || isSubtitleTab || isSearchTab) {
                     matchedLuminaTab = true;
-                    cleanupCustomRootsIn(c);
                     localizeGenericUiContainer(c);
-                    if (isSubtitleTab) enhanceSubtitleSettings(c);
-                    const formHost =
-                        c.querySelector("form.genericEditForm") ||
-                        c.querySelector("form") ||
-                        c.querySelector(".genericEditContainer") ||
-                        c.querySelector(".mainContentParent");
+                    if (isSubtitleTab) {
+                        enhanceSubtitleSettings(c);
+                    } else if (subtitleSettingsState.container === c) {
+                        unmountSubtitleSettingsProgress();
+                    }
+                    const formHost = findPrimaryFormHost(c);
                     if (formHost) {
                         const isNewShell = viewportState.activeShell !== formHost || viewportState.activeMode !== "settings";
                         syncViewportShell(c, formHost, "settings");
                         if (isNewShell) scheduleViewportResync(true);
                     }
-                    return;
+                    break;
                 }
 
+                // Shared native wide pages: Dashboard, Logs, and non-admin User Subtitle Helper
+                const isUserSubtitlePage =
+                    !isSubtitleTab &&
+                    (!!c.querySelector('[data-data1="UserSubSearch"], [data-data1="UserSubClear"], [data-data1="UserSubRefresh"]') ||
+                        subTitleText === "AI 字幕翻译助手" ||
+                        subTitleText === "AI 字幕翻譯助手");
+
                 const isDashboardTab =
-                    !!c.querySelector('[data-data1="StopIntroDetection"], [data-data1="DashboardNextPage"]') ||
+                    !!c.querySelector(
+                        '[data-data1="StopIntroDetection"], [data-data1="DashboardNextPage"], [data-data1="StartIntroDetection"], [data-data1="SearchSeries"]'
+                    ) ||
                     subTitleText === "仪表盘" ||
                     subTitleText === "儀表板";
 
-                if (isDashboardTab) {
-                    matchedLuminaTab = true;
-                    if (langChanged && dashState.mountedEl) {
-                        renderDashboardSkeleton(dashState.mountedEl);
-                        syncViewportShell(c, dashState.mountedEl, "dashboard");
-                        refreshDashboardData(false);
-                        refreshDashboardActive();
-                    } else {
-                        mountDashboard(c);
-                    }
-                    return;
-                }
-
                 const isLogsTab =
-                    !!c.querySelector('[data-data1="ClearLogs"], [data-id="SelectedCategory"]') ||
+                    !!c.querySelector(
+                        '[data-data1="ClearLogs"], [data-data1="FilterLogs"], [data-data1="LogsNextPage"], [data-data1="ResetLogsFilter"]'
+                    ) ||
+                    (!!c.querySelector('[data-id="SelectedCategory"]') && !!c.querySelector('[data-id="SelectedResult"]')) ||
                     subTitleText === "处理日志" ||
                     subTitleText === "處理記錄";
 
-                if (isLogsTab) {
+                if (isDashboardTab || isLogsTab || isUserSubtitlePage) {
                     matchedLuminaTab = true;
-                    if (langChanged && logsState.mountedEl) {
-                        renderLogsSkeleton(logsState.mountedEl);
-                        syncViewportShell(c, logsState.mountedEl, "logs");
-                        refreshLogsData();
-                    } else {
-                        mountLogs(c);
+                    if (subtitleSettingsState.container === c) {
+                        unmountSubtitleSettingsProgress();
                     }
-                    return;
+                    localizeGenericUiContainer(c);
+                    const formHost = findPrimaryFormHost(c);
+                    if (formHost) {
+                        const isNewShell = viewportState.activeShell !== formHost || viewportState.activeMode !== "wide";
+                        syncViewportShell(c, formHost, "wide");
+                        if (isNewShell) scheduleViewportResync(true);
+                    }
+                    break;
                 }
             }
 
+            localizeOpenLuminaDialogs();
+
             if (
                 !matchedLuminaTab &&
-                (viewportState.activeShell || viewportState.managedFluid.size > 0 || viewportState.managedLocked.size > 0)
+                (viewportState.activeShell ||
+                    viewportState.managedFluid.size > 0 ||
+                    viewportState.managedLocked.size > 0 ||
+                    viewportState.managedNativeShells.size > 0 ||
+                    viewportState.managedSettingsShells.size > 0)
             ) {
                 releaseAllLayoutHosts();
             }
@@ -4036,7 +3350,7 @@ ${translatedHtml}
             refreshSubtitlePermissions(true);
         });
         document.addEventListener("focusout", (e) => {
-            if (e.target && e.target.tagName === "SELECT" && e.target.closest(".lumina-settings-shell")) {
+            if (e.target && e.target.tagName === "SELECT" && e.target.closest(".lumina-settings-shell, .lumina-native-shell")) {
                 scheduleDetect(true);
                 scheduleViewportResync(true);
             }
