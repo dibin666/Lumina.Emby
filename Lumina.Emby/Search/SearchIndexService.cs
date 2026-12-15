@@ -9,6 +9,7 @@ using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Logging;
+using Lumina.Emby.Common;
 using Lumina.Emby.Configuration;
 
 namespace Lumina.Emby.Search
@@ -19,6 +20,7 @@ namespace Lumina.Emby.Search
         private readonly IProviderManager _providerManager;
         private readonly ConfigurationStore _configStore;
         private readonly SearchIndexRepository _repository;
+        private readonly ProcessingLogRepository _logRepo;
         private readonly ILogger _logger;
 
         private readonly ConcurrentDictionary<long, byte> _pendingUpserts = new();
@@ -39,12 +41,14 @@ namespace Lumina.Emby.Search
             IProviderManager providerManager,
             ConfigurationStore configStore,
             SearchIndexRepository repository,
-            ILogger logger)
+            ILogger logger,
+            ProcessingLogRepository logRepo = null)
         {
             _libraryManager = libraryManager;
             _providerManager = providerManager;
             _configStore = configStore;
             _repository = repository;
+            _logRepo = logRepo;
             _logger = logger;
 
             _libraryManager.ItemAdded += OnItemAdded;
@@ -89,6 +93,7 @@ namespace Lumina.Emby.Search
 
             await _indexLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             _isIndexing = true;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             NotifyStatsChanged();
             try
             {
@@ -124,15 +129,24 @@ namespace Lumina.Emby.Search
 
                 _repository.ReplaceAll(docs, cfg);
                 progress?.Report(100.0);
+                sw.Stop();
                 _logger.Info($"[Lumina.Emby] Full Chinese search index rebuilt: {docs.Count} items indexed.");
+                _logRepo?.AddLog(
+                    LogCategory.Search,
+                    LogResult.Success,
+                    "全库搜索索引",
+                    $"重建中文增强搜索索引完成，共索引 {docs.Count} 条媒体项（类型：{string.Join(",", scopeTypes)}）",
+                    durationMs: sw.ElapsedMilliseconds);
             }
             catch (OperationCanceledException)
             {
                 _logger.Info("[Lumina.Emby] Search index rebuild cancelled.");
+                _logRepo?.AddLog(LogCategory.Search, LogResult.Cancelled, "全库搜索索引", "重建中文搜索索引被取消", durationMs: sw.ElapsedMilliseconds);
             }
             catch (Exception ex)
             {
                 _logger.ErrorException("[Lumina.Emby] Full Chinese search index rebuild failed.", ex);
+                _logRepo?.AddLog(LogCategory.Search, LogResult.Failed, "全库搜索索引", $"索引重建失败：{ex.Message}", durationMs: sw.ElapsedMilliseconds);
             }
             finally
             {

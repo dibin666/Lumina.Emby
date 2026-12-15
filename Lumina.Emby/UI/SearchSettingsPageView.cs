@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Emby.Web.GenericEdit.Elements;
 using MediaBrowser.Model.Plugins.UI.Views;
+using Lumina.Emby.Common;
 using Lumina.Emby.Configuration;
 
 namespace Lumina.Emby.UI
@@ -11,7 +12,7 @@ namespace Lumina.Emby.UI
         private readonly Plugin _plugin;
 
         public override string Caption => "Lumina.Emby";
-        public override string SubCaption => "中文搜索增强";
+        public override string SubCaption => LuminaLocalization.T("search.title");
 
         public SearchSettingsPageView(Plugin plugin) : base(plugin.Id.ToString("N"))
         {
@@ -23,6 +24,7 @@ namespace Lumina.Emby.UI
 
         private SearchOptions BuildOptions()
         {
+            var lang = LuminaLocalization.GetCurrentLanguage();
             var cfg = _plugin.ConfigStore?.CloneCurrent() ?? new PluginConfiguration();
             var opts = new SearchOptions
             {
@@ -44,13 +46,13 @@ namespace Lumina.Emby.UI
             {
                 var st = svc.GetStats();
                 var timeStr = st.LastIndexedAt.HasValue
-                    ? st.LastIndexedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
-                    : "尚未构建";
+                    ? st.LastIndexedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                    : LuminaLocalization.T("dash.notBuilt", lang);
                 opts.IndexStatus = new StatusItem(
-                    "索引统计",
+                    LuminaLocalization.T("search.status", lang),
                     st.IsIndexing
-                        ? "正在后台重建索引..."
-                        : $"已索引 {st.TotalItems} 条（剧集 {st.SeriesCount} / 单集 {st.EpisodeCount} / 电影 {st.MovieCount}），大小 {st.DatabaseSizeBytes / 1024.0:F1} KB，更新于 {timeStr}",
+                        ? LuminaLocalization.T("dash.indexing", lang)
+                        : LuminaLocalization.Format(lang, "dash.searchStatsLine", st.TotalItems, st.SeriesCount, st.EpisodeCount, st.MovieCount, st.DatabaseSizeBytes / 1024.0, timeStr),
                     st.IsIndexing ? ItemStatus.InProgress : ItemStatus.Succeeded);
             }
 

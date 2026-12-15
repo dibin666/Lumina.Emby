@@ -5,24 +5,35 @@ using System.Threading.Tasks;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Plugins.UI;
 using MediaBrowser.Model.Plugins.UI.Views;
+using Lumina.Emby.Common;
 
 namespace Lumina.Emby.UI
 {
     public sealed class TabPageController : IPluginUIPageController
     {
         private readonly Func<IPluginUIView> _viewFactory;
+        private readonly string _displayNameKey;
+        private readonly PluginPageInfo _pageInfo;
 
-        public TabPageController(string name, string displayName, Func<IPluginUIView> viewFactory)
+        public TabPageController(string name, string displayNameKey, Func<IPluginUIView> viewFactory)
         {
+            _displayNameKey = displayNameKey;
             _viewFactory = viewFactory;
-            PageInfo = new PluginPageInfo
+            _pageInfo = new PluginPageInfo
             {
                 Name = name,
-                DisplayName = displayName
+                DisplayName = LuminaLocalization.T(displayNameKey)
             };
         }
 
-        public PluginPageInfo PageInfo { get; }
+        public PluginPageInfo PageInfo
+        {
+            get
+            {
+                _pageInfo.DisplayName = LuminaLocalization.T(_displayNameKey);
+                return _pageInfo;
+            }
+        }
 
         public Task Initialize(CancellationToken token) => Task.CompletedTask;
 
@@ -52,8 +63,10 @@ namespace Lumina.Emby.UI
 
             _tabControllers = new List<IPluginUIPageController>
             {
-                new TabPageController("LuminaEmbySearch", "中文搜索增强", () => new SearchSettingsPageView(_plugin)),
-                new TabPageController("LuminaEmbyIntroSkip", "片头片尾探测", () => new IntroSkipSettingsPageView(_plugin))
+                new TabPageController("LuminaEmbySubtitle", "tab.subtitle", () => new SubtitleSettingsPageView(_plugin)),
+                new TabPageController("LuminaEmbyLogs", "tab.logs", () => new LogsPageView(_plugin)),
+                new TabPageController("LuminaEmbySearch", "tab.search", () => new SearchSettingsPageView(_plugin)),
+                new TabPageController("LuminaEmbyIntroSkip", "tab.intro", () => new IntroSkipSettingsPageView(_plugin))
             };
         }
 

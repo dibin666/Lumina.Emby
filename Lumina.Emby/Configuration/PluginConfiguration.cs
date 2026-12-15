@@ -32,6 +32,47 @@ namespace Lumina.Emby.Configuration
         ChapterAndBlackFrame = 2
     }
 
+    public enum SubtitleApiProvider
+    {
+        OpenAIChatCompletions = 0,
+        OpenAIResponses = 1,
+        Anthropic = 2,
+        Gemini = 3
+    }
+
+    public enum ReasoningEffortLevel
+    {
+        Auto = 0,
+        None = 1,
+        Minimal = 2,
+        Low = 3,
+        Medium = 4,
+        High = 5,
+        XHigh = 6
+    }
+
+    public enum SubtitleOutputMode
+    {
+        BilingualTranslatedTop = 0,
+        BilingualOriginalTop = 1,
+        TranslatedOnly = 2
+    }
+
+    public enum AutoSubtitleScope
+    {
+        SelectedSeriesOnly = 0,
+        SelectedLibraries = 1,
+        AllSeries = 2
+    }
+
+    public enum SubtitleSourcePreference
+    {
+        ExternalThenEmbedded = 0,
+        EmbeddedThenExternal = 1,
+        ExternalOnly = 2,
+        EmbeddedOnly = 3
+    }
+
     public sealed class PluginConfiguration
     {
         // --- Chinese Enhanced Search ---
@@ -63,6 +104,51 @@ namespace Lumina.Emby.Configuration
         public bool AutoDetectOnNewEpisode { get; set; } = true;
         public bool OverwriteExistingMarkers { get; set; } = false;
         public string IncludedLibraries { get; set; } = string.Empty;
+
+        // --- Dashboard ---
+        public int DashboardSeriesPageSize { get; set; } = 6;
+
+        // --- Subtitle Translation ---
+        public bool EnableSubtitleTranslation { get; set; } = true;
+        public SubtitleApiProvider SubtitleApiProvider { get; set; } = SubtitleApiProvider.OpenAIChatCompletions;
+        public string SubtitleApiBaseUrl { get; set; } = "https://api.openai.com/v1";
+        public string SubtitleApiKey { get; set; } = string.Empty;
+        public string SubtitleModelName { get; set; } = "gpt-4o-mini";
+        public ReasoningEffortLevel SubtitleReasoningEffort { get; set; } = ReasoningEffortLevel.Auto;
+        public int SubtitleThinkingBudgetTokens { get; set; } = 0;
+        public double SubtitleTemperature { get; set; } = 0.2;
+        public int SubtitleBatchSize { get; set; } = 30;
+        public int SubtitleTimeoutSeconds { get; set; } = 120;
+        public int SubtitleConcurrency { get; set; } = 2;
+        public string SubtitleTargetLanguage { get; set; } = "zh-CN";
+        public SubtitleOutputMode SubtitleOutputMode { get; set; } = SubtitleOutputMode.BilingualTranslatedTop;
+        public string SubtitleCustomPrompt { get; set; } = DefaultSubtitlePrompt;
+
+        // --- Exa Search Integration for Subtitle Context ---
+        public bool EnableExaSearch { get; set; } = false;
+        public string ExaApiBaseUrl { get; set; } = "https://api.exa.ai";
+        public string ExaApiKey { get; set; } = string.Empty;
+        public int ExaMaxResults { get; set; } = 3;
+
+        // --- Auto / Manual Subtitle Trigger ---
+        public bool EnableAutoSubtitleTranslate { get; set; } = false;
+        public AutoSubtitleScope AutoSubtitleScope { get; set; } = AutoSubtitleScope.SelectedSeriesOnly;
+        public string AutoSubtitleSeriesIds { get; set; } = string.Empty;
+        public string AutoSubtitleLibraryIds { get; set; } = string.Empty;
+        public bool OverwriteExistingTranslatedSubtitles { get; set; } = false;
+        public SubtitleSourcePreference SubtitleSourcePreference { get; set; } = SubtitleSourcePreference.ExternalThenEmbedded;
+        public string PreferredSourceLanguages { get; set; } = "ja,jpn,en,eng,ko,kor,und";
+
+        // --- Subtitle Entry User Permissions ---
+        public string SubtitleAllowedUserIds { get; set; } = string.Empty;
+        public string SubtitleDeniedUserIds { get; set; } = string.Empty;
+
+        public const string DefaultSubtitlePrompt =
+            "你是一位资深影视字幕翻译专家。请将给定字幕精准、自然、地道地翻译为{{target_language}}。\n" +
+            "要求：\n" +
+            "1. 严格保留所有占位符（例如 ⟪T0⟫、⟪T1⟫、⟪NL⟫），不得删除、改写或颠倒顺序。\n" +
+            "2. 译文口语自然、符合角色语气与剧集语境，专有名词与人名保持前后统一。\n" +
+            "3. 仅返回严格的 JSON 对象 {\"translations\": [{\"id\": 0, \"text\": \"...\"}]}，不要输出多余解释或 Markdown 代码块。";
     }
 
     public sealed class ConfigurationStore
@@ -173,10 +259,41 @@ namespace Lumina.Emby.Configuration
             cfg.MaxIntroSeconds = Math.Clamp(cfg.MaxIntroSeconds, 45, 300);
             cfg.MaxOutroSeconds = Math.Clamp(cfg.MaxOutroSeconds, 45, 420);
             cfg.IndexDebounceSeconds = Math.Clamp(cfg.IndexDebounceSeconds, 1, 60);
+            cfg.DashboardSeriesPageSize = Math.Clamp(cfg.DashboardSeriesPageSize, 3, 24);
+            cfg.SubtitleBatchSize = Math.Clamp(cfg.SubtitleBatchSize, 5, 100);
+            cfg.SubtitleTimeoutSeconds = Math.Clamp(cfg.SubtitleTimeoutSeconds, 15, 600);
+            cfg.SubtitleConcurrency = Math.Clamp(cfg.SubtitleConcurrency, 1, 8);
+            cfg.SubtitleThinkingBudgetTokens = Math.Clamp(cfg.SubtitleThinkingBudgetTokens, 0, 65536);
+            cfg.SubtitleTemperature = Math.Clamp(cfg.SubtitleTemperature, 0.0, 2.0);
+            cfg.ExaMaxResults = Math.Clamp(cfg.ExaMaxResults, 1, 10);
+
             if (string.IsNullOrWhiteSpace(cfg.SearchScopeTypes))
             {
                 cfg.SearchScopeTypes = "Movie,Series,Episode,BoxSet";
             }
+
+            if (string.IsNullOrWhiteSpace(cfg.SubtitleTargetLanguage))
+            {
+                cfg.SubtitleTargetLanguage = "zh-CN";
+            }
+
+            if (string.IsNullOrWhiteSpace(cfg.SubtitleCustomPrompt))
+            {
+                cfg.SubtitleCustomPrompt = PluginConfiguration.DefaultSubtitlePrompt;
+            }
+
+            if (string.IsNullOrWhiteSpace(cfg.ExaApiBaseUrl))
+            {
+                cfg.ExaApiBaseUrl = "https://api.exa.ai";
+            }
+
+            if (string.IsNullOrWhiteSpace(cfg.PreferredSourceLanguages))
+            {
+                cfg.PreferredSourceLanguages = "ja,jpn,en,eng,ko,kor,und";
+            }
+
+            cfg.SubtitleAllowedUserIds ??= string.Empty;
+            cfg.SubtitleDeniedUserIds ??= string.Empty;
         }
     }
 }

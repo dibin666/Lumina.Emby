@@ -3,16 +3,17 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Model.Tasks;
+using Lumina.Emby.Common;
 
 namespace Lumina.Emby.IntroSkip
 {
     public sealed class IntroDetectionTask : IScheduledTask
     {
-        public string Name => "片头片尾多线程增强探测";
+        public string Name => LuminaLocalization.T("task.intro.name");
 
         public string Key => "LuminaEmbyIntroOutroDetection";
 
-        public string Description => "使用 Lumina.Emby 混合引擎（章节 + 多线程 Chromaprint 音频指纹 + 静音/黑帧精修）探测并写入片头与片尾标记。";
+        public string Description => LuminaLocalization.T("task.intro.desc");
 
         public string Category => "Lumina.Emby";
 

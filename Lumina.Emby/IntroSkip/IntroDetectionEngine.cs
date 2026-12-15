@@ -11,6 +11,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Logging;
+using Lumina.Emby.Common;
 using Lumina.Emby.Configuration;
 
 namespace Lumina.Emby.IntroSkip
@@ -24,6 +25,7 @@ namespace Lumina.Emby.IntroSkip
         private readonly ChromaprintExtractor _extractor;
         private readonly BoundaryRefiner _refiner;
         private readonly DetectionProgressTracker _tracker;
+        private readonly ProcessingLogRepository _logRepo;
         private readonly ILogger _logger;
 
         private readonly SemaphoreSlim _runGate = new(1, 1);
@@ -45,12 +47,14 @@ namespace Lumina.Emby.IntroSkip
             string ffmpegPath,
             ConfigurationStore configStore,
             IntroCacheRepository cacheRepository,
-            ILogger logger)
+            ILogger logger,
+            ProcessingLogRepository logRepo = null)
         {
             _libraryManager = libraryManager;
             _itemRepository = itemRepository;
             _configStore = configStore;
             _cacheRepository = cacheRepository;
+            _logRepo = logRepo;
             _logger = logger;
 
             _extractor = new ChromaprintExtractor(ffmpegPath, logger);
@@ -582,6 +586,16 @@ namespace Lumina.Emby.IntroSkip
                     res.CreditsStartSec.HasValue,
                     markerText,
                     failed);
+
+                _logRepo?.AddLog(
+                    LogCategory.IntroSkip,
+                    failed ? LogResult.Failed : LogResult.Success,
+                    group.SeriesName,
+                    markerText,
+                    group.LibraryName,
+                    group.SeriesId,
+                    ep.InternalId,
+                    epLabel);
 
                 onEpisodeCompleted();
             }).ToArray();

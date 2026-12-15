@@ -3,16 +3,17 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Model.Tasks;
+using Lumina.Emby.Common;
 
 namespace Lumina.Emby.Search
 {
     public sealed class RebuildSearchIndexTask : IScheduledTask
     {
-        public string Name => "重建中文增强搜索索引";
+        public string Name => LuminaLocalization.T("task.search.name");
 
         public string Key => "LuminaEmbyRebuildSearchIndex";
 
-        public string Description => "全量扫描并重建 Lumina.Emby 的中文分词（Jieba + Bigram）、简繁、单集名、拼音、粤拼与双拼全文搜索索引。";
+        public string Description => LuminaLocalization.T("task.search.desc");
 
         public string Category => "Lumina.Emby";
 

@@ -4,52 +4,50 @@ using Emby.Web.GenericEdit;
 using Emby.Web.GenericEdit.Common;
 using Emby.Web.GenericEdit.Elements;
 using MediaBrowser.Model.Attributes;
+using MediaBrowser.Model.LocalizationAttributes;
+using Lumina.Emby.Common;
 
 namespace Lumina.Emby.Configuration
 {
     public sealed class SearchOptions : EditableOptionsBase
     {
-        public override string EditorTitle => "中文搜索增强";
+        public override string EditorTitle => LuminaLocalization.T("search.title");
 
-        public override string EditorDescription =>
-            "独立 SQLite FTS5 全文索引（基于 Jieba 词图分词 + CJK Bigram-Edge 混合分词器），不改动 Emby 原生数据库，支持简繁互搜、单集名、全拼/首字母/模糊音、粤拼及主流双拼方案。";
+        public override string EditorDescription => LuminaLocalization.T("search.desc");
 
-        [DisplayName("启用中文搜索增强")]
-        [Description("开启后拦截 Emby 搜索请求并使用增强中文分词与音译索引返回精准结果。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchEnable), typeof(LuminaStrings))]
         public bool EnableChineseSearch { get; set; } = true;
 
-        [DisplayName("简繁互搜")]
-        [Description("自动归一化简体与繁体中文，输入简体可搜繁体，输入繁体也可搜简体。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchTs), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SearchTsDesc), typeof(LuminaStrings))]
         [EnabledCondition(nameof(EnableChineseSearch), SimpleCondition.IsTrue)]
         public bool EnableTraditionalSimplified { get; set; } = true;
 
-        [DisplayName("支持单集名搜索")]
-        [Description("将剧集单集（Episode）名称及所属剧集信息纳入搜索索引，支持直接搜索单集标题。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchEpisode), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SearchEpisodeDesc), typeof(LuminaStrings))]
         [EnabledCondition(nameof(EnableChineseSearch), SimpleCondition.IsTrue)]
         public bool EnableEpisodeNameSearch { get; set; } = true;
 
-        [DisplayName("拼音搜索（全拼 + 首字母）")]
-        [Description("支持汉字全拼与声母首字母检索（如 xueshenghui / xsh）。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchPinyin), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SearchPinyinDesc), typeof(LuminaStrings))]
         [EnabledCondition(nameof(EnableChineseSearch), SimpleCondition.IsTrue)]
         public bool EnablePinyin { get; set; } = true;
 
-        [DisplayName("模糊拼音容错")]
-        [Description("支持平翘舌（zh/z、ch/c、sh/s）及前后鼻音（an/ang、en/eng、in/ing）模糊匹配。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchFuzzy), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SearchFuzzyDesc), typeof(LuminaStrings))]
         [EnabledCondition(nameof(EnablePinyin), SimpleCondition.IsTrue)]
         public bool EnableFuzzyPinyin { get; set; } = true;
 
-        [DisplayName("粤拼搜索（Jyutping）")]
-        [Description("内置 Rime 粤拼词典，支持粤语全拼与粤拼首字母检索（如 hoksaangwui / hsw）。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchJyutping), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SearchJyutpingDesc), typeof(LuminaStrings))]
         [EnabledCondition(nameof(EnableChineseSearch), SimpleCondition.IsTrue)]
         public bool EnableJyutping { get; set; } = true;
 
-        [DisplayName("双拼搜索")]
-        [Description("支持主流双拼编码直接搜索中文标题（如小鹤双拼 xtug 匹配「学生」）。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchShuangpin), typeof(LuminaStrings))]
         [EnabledCondition(nameof(EnableChineseSearch), SimpleCondition.IsTrue)]
         public bool EnableShuangpin { get; set; } = true;
 
-        [DisplayName("双拼方案")]
-        [Description("选择您常用的双拼键位方案，或选择「全部主流方案」同时兼容小鹤、自然码、微软、搜狗。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchScheme), typeof(LuminaStrings))]
         [SelectItemsSource(nameof(ShuangpinSchemeList))]
         [EnabledCondition(nameof(EnableShuangpin), SimpleCondition.IsTrue)]
         public string ShuangpinScheme { get; set; } = Configuration.ShuangpinScheme.Xiaohe.ToString();
@@ -57,18 +55,17 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public List<EditorSelectOption> ShuangpinSchemeList { get; } = new()
         {
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Xiaohe.ToString(), Name = "小鹤双拼", IsEnabled = true },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Ziranma.ToString(), Name = "自然码", IsEnabled = true },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Microsoft.ToString(), Name = "微软双拼", IsEnabled = true },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Sogou.ToString(), Name = "搜狗双拼", IsEnabled = true },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.SmartABC.ToString(), Name = "智能ABC", IsEnabled = true },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Ziguang.ToString(), Name = "紫光双拼", IsEnabled = true },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.PinyinPP.ToString(), Name = "拼音加加", IsEnabled = true },
-            new EditorSelectOption { Value = Configuration.ShuangpinScheme.AllCommon.ToString(), Name = "全部主流方案（小鹤/自然码/微软/搜狗）", IsEnabled = true }
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Xiaohe.ToString(), Name = LuminaLocalization.T("search.scheme.xiaohe"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Ziranma.ToString(), Name = LuminaLocalization.T("search.scheme.ziranma"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Microsoft.ToString(), Name = LuminaLocalization.T("search.scheme.ms"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Sogou.ToString(), Name = LuminaLocalization.T("search.scheme.sogou"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.SmartABC.ToString(), Name = LuminaLocalization.T("search.scheme.abc"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.Ziguang.ToString(), Name = LuminaLocalization.T("search.scheme.ziguang"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.PinyinPP.ToString(), Name = LuminaLocalization.T("search.scheme.pp"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.ShuangpinScheme.AllCommon.ToString(), Name = LuminaLocalization.T("search.scheme.all"), IsEnabled = true }
         };
 
-        [DisplayName("搜索索引触发规则")]
-        [Description("控制何时自动增量更新搜索索引。默认为有新剧集刷新或单集名元数据刷新时自动索引一次。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchTrigger), typeof(LuminaStrings))]
         [SelectItemsSource(nameof(TriggerModeList))]
         [EnabledCondition(nameof(EnableChineseSearch), SimpleCondition.IsTrue)]
         public string IndexTriggerMode { get; set; } = Configuration.SearchIndexTriggerMode.NewEpisodeOrMetadataRefresh.ToString();
@@ -79,32 +76,31 @@ namespace Lumina.Emby.Configuration
             new EditorSelectOption
             {
                 Value = Configuration.SearchIndexTriggerMode.NewEpisodeOrMetadataRefresh.ToString(),
-                Name = "新剧集/单集元数据刷新时自动索引（默认）",
+                Name = LuminaLocalization.T("search.trigger.newEp"),
                 IsEnabled = true
             },
             new EditorSelectOption
             {
                 Value = Configuration.SearchIndexTriggerMode.AllLibraryChanges.ToString(),
-                Name = "所有媒体库项目新增/更新时实时索引",
+                Name = LuminaLocalization.T("search.trigger.all"),
                 IsEnabled = true
             },
             new EditorSelectOption
             {
                 Value = Configuration.SearchIndexTriggerMode.ScheduledOrManualOnly.ToString(),
-                Name = "仅手动触发或计划任务重建索引",
+                Name = LuminaLocalization.T("search.trigger.manual"),
                 IsEnabled = true
             }
         };
 
-        [DisplayName("索引合并防抖（秒）")]
-        [Description("批量入库或刮削元数据时的合并等待时间，避免高频重复写入索引。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchDebounce), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SearchDebounceDesc), typeof(LuminaStrings))]
         [MinValue(1)]
         [MaxValue(60)]
         [EnabledCondition(nameof(EnableChineseSearch), SimpleCondition.IsTrue)]
         public int IndexDebounceSeconds { get; set; } = 3;
 
-        [DisplayName("索引媒体类型")]
-        [Description("选择纳入增强搜索索引的媒体类型（多项勾选）。")]
+        [DisplayNameL(nameof(LuminaStrings.SearchScope), typeof(LuminaStrings))]
         [EditMultilSelect]
         [SelectItemsSource(nameof(MediaTypeList))]
         [EnabledCondition(nameof(EnableChineseSearch), SimpleCondition.IsTrue)]
@@ -113,20 +109,20 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public List<EditorSelectOption> MediaTypeList { get; } = new()
         {
-            new EditorSelectOption { Value = "Movie", Name = "电影 (Movie)", IsEnabled = true },
-            new EditorSelectOption { Value = "Series", Name = "剧集 (Series)", IsEnabled = true },
-            new EditorSelectOption { Value = "Episode", Name = "单集 (Episode)", IsEnabled = true },
-            new EditorSelectOption { Value = "BoxSet", Name = "合集 (BoxSet)", IsEnabled = true },
-            new EditorSelectOption { Value = "Video", Name = "视频 (Video)", IsEnabled = true },
-            new EditorSelectOption { Value = "Person", Name = "演职人员 (Person)", IsEnabled = true },
-            new EditorSelectOption { Value = "MusicAlbum", Name = "音乐专辑 (MusicAlbum)", IsEnabled = true },
-            new EditorSelectOption { Value = "MusicArtist", Name = "音乐人 (MusicArtist)", IsEnabled = true }
+            new EditorSelectOption { Value = "Movie", Name = LuminaLocalization.T("search.type.movie"), IsEnabled = true },
+            new EditorSelectOption { Value = "Series", Name = LuminaLocalization.T("search.type.series"), IsEnabled = true },
+            new EditorSelectOption { Value = "Episode", Name = LuminaLocalization.T("search.type.episode"), IsEnabled = true },
+            new EditorSelectOption { Value = "BoxSet", Name = LuminaLocalization.T("search.type.boxset"), IsEnabled = true },
+            new EditorSelectOption { Value = "Video", Name = LuminaLocalization.T("search.type.video"), IsEnabled = true },
+            new EditorSelectOption { Value = "Person", Name = LuminaLocalization.T("search.type.person"), IsEnabled = true },
+            new EditorSelectOption { Value = "MusicAlbum", Name = LuminaLocalization.T("search.type.album"), IsEnabled = true },
+            new EditorSelectOption { Value = "MusicArtist", Name = LuminaLocalization.T("search.type.artist"), IsEnabled = true }
         };
 
-        [DisplayName("当前索引状态")]
-        public StatusItem IndexStatus { get; set; } = new("搜索索引", "初始化中...", ItemStatus.None);
+        [DisplayNameL(nameof(LuminaStrings.SearchStatus), typeof(LuminaStrings))]
+        public StatusItem IndexStatus { get; set; } = new(LuminaLocalization.T("search.status"), LuminaLocalization.T("dash.ready"), ItemStatus.None);
 
-        public ButtonItem RebuildIndexButton { get; set; } = new("立即重建搜索索引")
+        public ButtonItem RebuildIndexButton { get; set; } = new(LuminaLocalization.T("search.btn.rebuild"))
         {
             Icon = IconNames.refresh,
             CommandId = "RebuildSearchIndex",

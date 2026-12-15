@@ -5,64 +5,75 @@ using Emby.Web.GenericEdit.Common;
 using Emby.Web.GenericEdit.Elements;
 using Emby.Web.GenericEdit.Elements.List;
 using MediaBrowser.Model.Attributes;
+using MediaBrowser.Model.LocalizationAttributes;
+using Lumina.Emby.Common;
 
 namespace Lumina.Emby.Configuration
 {
     public sealed class DashboardOptions : EditableOptionsBase
     {
-        public override string EditorTitle => "Lumina.Emby 实时仪表盘";
+        public override string EditorTitle => LuminaLocalization.T("dash.title");
 
-        public override string EditorDescription =>
-            "实时监控片头片尾多线程解析进度（支持正在解析剧集实时展示，按媒体库与剧集折叠分层查看）及中文增强搜索索引状态。";
+        public override string EditorDescription => LuminaLocalization.T("dash.desc");
 
         [Browsable(false)]
         public bool ShowOverallProgress { get; set; }
 
         [Browsable(false)]
-        public bool IsDetectionRunning { get; set; }
+        public bool HasActiveTasks { get; set; }
 
-        [DisplayName("片头片尾探测状态")]
-        public StatusItem DetectionStatus { get; set; } = new("片头片尾探测引擎", "空闲待命", ItemStatus.None);
+        [DisplayNameL(nameof(LuminaStrings.DashIntroStatus), typeof(LuminaStrings))]
+        public StatusItem DetectionStatus { get; set; } = new(LuminaLocalization.T("dash.introStatus"), LuminaLocalization.T("dash.idle"), ItemStatus.None);
 
-        [DisplayName("总体解析进度")]
+        [DisplayNameL(nameof(LuminaStrings.DashSubtitleStatus), typeof(LuminaStrings))]
+        public StatusItem SubtitleStatus { get; set; } = new(LuminaLocalization.T("dash.subtitleStatus"), LuminaLocalization.T("dash.idle"), ItemStatus.None);
+
+        [DisplayNameL(nameof(LuminaStrings.DashOverallProgress), typeof(LuminaStrings))]
         [VisibleCondition(nameof(ShowOverallProgress), SimpleCondition.IsTrue)]
-        public ProgressItem OverallProgress { get; set; } = new(100, 100, "空闲待命");
+        public ProgressItem OverallProgress { get; set; } = new(100, 100, LuminaLocalization.T("dash.idle"));
 
-        public CaptionItem ActiveCaption { get; set; } = new("正在解析的剧集与单集")
+        public CaptionItem ActiveCaption { get; set; } = new(LuminaLocalization.T("dash.activeCaption"))
         {
             Icon = IconNames.speed,
             IsVisible = false
         };
 
-        [DisplayName("实时解析任务")]
-        [VisibleCondition(nameof(IsDetectionRunning), SimpleCondition.IsTrue)]
+        [DisplayNameL(nameof(LuminaStrings.DashActiveList), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(HasActiveTasks), SimpleCondition.IsTrue)]
         public GenericItemList ActiveTasksList { get; set; } = new();
 
-        [DisplayName("中文搜索索引状态")]
-        public StatusItem SearchIndexStatus { get; set; } = new("中文增强搜索索引", "就绪", ItemStatus.Succeeded);
+        [DisplayNameL(nameof(LuminaStrings.DashSearchStatus), typeof(LuminaStrings))]
+        public StatusItem SearchIndexStatus { get; set; } = new(LuminaLocalization.T("dash.searchStatus"), LuminaLocalization.T("dash.ready"), ItemStatus.Succeeded);
 
-        public ButtonItem StartDetectionButton { get; set; } = new("开始片头片尾探测")
+        public ButtonItem StartDetectionButton { get; set; } = new(LuminaLocalization.T("dash.btn.startIntro"))
         {
             Icon = IconNames.play_arrow,
             CommandId = "StartIntroDetection",
             IsEnabled = true
         };
 
-        public ButtonItem StopDetectionButton { get; set; } = new("停止探测")
+        public ButtonItem StopDetectionButton { get; set; } = new(LuminaLocalization.T("dash.btn.stopIntro"))
         {
             Icon = IconNames.stop,
             CommandId = "StopIntroDetection",
             IsEnabled = false
         };
 
-        public ButtonItem RebuildSearchButton { get; set; } = new("重建搜索索引")
+        public ButtonItem RunAutoSubtitleButton { get; set; } = new(LuminaLocalization.T("dash.btn.autoSub"))
+        {
+            Icon = IconNames.translate,
+            CommandId = "StartAutoSubtitle",
+            IsEnabled = true
+        };
+
+        public ButtonItem RebuildSearchButton { get; set; } = new(LuminaLocalization.T("dash.btn.rebuildSearch"))
         {
             Icon = IconNames.manage_search,
             CommandId = "RebuildSearchIndex",
             IsEnabled = true
         };
 
-        public ButtonItem RefreshDashboardButton { get; set; } = new("刷新状态")
+        public ButtonItem RefreshDashboardButton { get; set; } = new(LuminaLocalization.T("dash.btn.refresh"))
         {
             Icon = IconNames.refresh,
             CommandId = "RefreshDashboard",
@@ -71,22 +82,22 @@ namespace Lumina.Emby.Configuration
 
         public SpacerItem Spacer1 { get; set; } = new(SpacerSize.Small);
 
-        public CaptionItem LibraryCaption { get; set; } = new("媒体库解析进度")
+        public CaptionItem LibraryCaption { get; set; } = new(LuminaLocalization.T("dash.libCaption"))
         {
             Icon = IconNames.folder_special
         };
 
-        [DisplayName("按媒体库进度")]
+        [DisplayNameL(nameof(LuminaStrings.DashLibList), typeof(LuminaStrings))]
         public GenericItemList LibraryProgressList { get; set; } = new();
 
         public SpacerItem Spacer2 { get; set; } = new(SpacerSize.Small);
 
-        public CaptionItem SeriesCaption { get; set; } = new("剧集解析进度（默认折叠，点击展开查看单集标记）")
+        public CaptionItem SeriesCaption { get; set; } = new(LuminaLocalization.T("dash.seriesCaption"))
         {
             Icon = IconNames.tv
         };
 
-        [DisplayName("筛选媒体库")]
+        [DisplayNameL(nameof(LuminaStrings.DashFilterLib), typeof(LuminaStrings))]
         [SelectItemsSource(nameof(LibraryFilterList))]
         [AutoPostBack("FilterLibrary", nameof(SelectedLibraryFilter))]
         public string SelectedLibraryFilter { get; set; } = "ALL";
@@ -94,10 +105,24 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public List<EditorSelectOption> LibraryFilterList { get; set; } = new()
         {
-            new EditorSelectOption { Value = "ALL", Name = "全部媒体库", IsEnabled = true }
+            new EditorSelectOption { Value = "ALL", Name = LuminaLocalization.T("dash.allLibs"), IsEnabled = true }
         };
 
-        [DisplayName("按剧集进度")]
+        public ButtonItem PrevSeriesPageButton { get; set; } = new(LuminaLocalization.T("dash.prevPage"))
+        {
+            Icon = IconNames.navigate_before,
+            CommandId = "DashboardPrevPage",
+            IsEnabled = false
+        };
+
+        public ButtonItem NextSeriesPageButton { get; set; } = new(LuminaLocalization.T("dash.nextPage"))
+        {
+            Icon = IconNames.navigate_next,
+            CommandId = "DashboardNextPage",
+            IsEnabled = false
+        };
+
+        [DisplayNameL(nameof(LuminaStrings.DashSeriesList), typeof(LuminaStrings))]
         public GenericItemList SeriesProgressList { get; set; } = new();
     }
 }

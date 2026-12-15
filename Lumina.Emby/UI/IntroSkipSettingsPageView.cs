@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Emby.Web.GenericEdit.Common;
 using MediaBrowser.Model.Plugins.UI.Views;
+using Lumina.Emby.Common;
 using Lumina.Emby.Configuration;
 
 namespace Lumina.Emby.UI
@@ -12,7 +13,7 @@ namespace Lumina.Emby.UI
         private readonly Plugin _plugin;
 
         public override string Caption => "Lumina.Emby";
-        public override string SubCaption => "片头片尾探测增强";
+        public override string SubCaption => LuminaLocalization.T("intro.title");
 
         public IntroSkipSettingsPageView(Plugin plugin) : base(plugin.Id.ToString("N"))
         {

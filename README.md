@@ -1,10 +1,14 @@
 # Lumina.Emby
 
-Emby 插件（支持 4.10/4.11），放入 `plugins/` 即用，不改服务端。
+Emby 4.10/4.11 增强插件，无需修改服务端文件。
 
 ## 功能
-- **中文搜索增强**：独立 FTS5（Jieba+Bigram），支持简繁、单集名、拼音/模糊音、粤拼、7 种双拼；默认新剧集/单集元数据刷新时索引。
-- **片头片尾探测**：接管内置探测，章节+多线程 Chromaprint+静音/黑帧精修，原生主题仪表盘分库、分剧集实时展示进度。
+- **搜索**：简繁中文、拼音、粤拼、双拼及单集名。
+- **片头片尾**：多线程自动探测并写入跳过标记。
+- **字幕翻译**：多模型接口，ASS/SRT/VTT 双语输出，自动/手动任务与用户授权，可选 Exa 增强。
+- **管理**：实时仪表盘、处理日志、简繁界面。
 
 ## 安装
-`dotnet build -c Release`，将 `Lumina.Emby.dll` 放入 `plugins/` 重启。
+从 [Releases](https://github.com/dibin666/Lumina.Emby/releases/latest) 下载 `Lumina.Emby.dll`，放入 Emby `plugins/` 后重启。
+
+源码编译：`dotnet build -c Release`（需 .NET 8 SDK）。
