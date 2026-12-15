@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using MediaBrowser.Model.Logging;
 
 namespace Lumina.Emby.Configuration
@@ -143,6 +144,94 @@ namespace Lumina.Emby.Configuration
         public string SubtitleAllowedUserIds { get; set; } = string.Empty;
         public string SubtitleDeniedUserIds { get; set; } = string.Empty;
 
+        // --- Plugin Update ---
+        public bool EnableAutoUpdateCheck { get; set; } = true;
+        public bool AutoInstallUpdates { get; set; } = false;
+        public string GitHubProxyUrl { get; set; } = string.Empty;
+
+        private static readonly Regex NonPortSchemeRegex = new(@"^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d+(/|$))", RegexOptions.Compiled);
+
+        public void Normalize()
+        {
+            MaxConcurrency = Math.Clamp(MaxConcurrency, 1, 16);
+            IntroSearchMinutes = Math.Clamp(IntroSearchMinutes, 2, 15);
+            OutroSearchMinutes = Math.Clamp(OutroSearchMinutes, 2, 15);
+            MinSegmentSeconds = Math.Clamp(MinSegmentSeconds, 10, 60);
+            MaxIntroSeconds = Math.Clamp(MaxIntroSeconds, 45, 300);
+            MaxOutroSeconds = Math.Clamp(MaxOutroSeconds, 45, 420);
+            IndexDebounceSeconds = Math.Clamp(IndexDebounceSeconds, 1, 60);
+            DashboardSeriesPageSize = Math.Clamp(DashboardSeriesPageSize, 3, 24);
+            SubtitleBatchSize = Math.Clamp(SubtitleBatchSize, 5, 100);
+            SubtitleTimeoutSeconds = Math.Clamp(SubtitleTimeoutSeconds, 15, 600);
+            SubtitleConcurrency = Math.Clamp(SubtitleConcurrency, 1, 8);
+            SubtitleThinkingBudgetTokens = Math.Clamp(SubtitleThinkingBudgetTokens, 0, 65536);
+            SubtitleTemperature = Math.Clamp(SubtitleTemperature, 0.0, 2.0);
+            ExaMaxResults = Math.Clamp(ExaMaxResults, 1, 10);
+
+            if (string.IsNullOrWhiteSpace(SearchScopeTypes))
+            {
+                SearchScopeTypes = "Movie,Series,Episode,BoxSet";
+            }
+
+            if (string.IsNullOrWhiteSpace(SubtitleTargetLanguage))
+            {
+                SubtitleTargetLanguage = "zh-CN";
+            }
+
+            if (string.IsNullOrWhiteSpace(SubtitleCustomPrompt))
+            {
+                SubtitleCustomPrompt = DefaultSubtitlePrompt;
+            }
+
+            if (string.IsNullOrWhiteSpace(ExaApiBaseUrl))
+            {
+                ExaApiBaseUrl = "https://api.exa.ai";
+            }
+
+            if (string.IsNullOrWhiteSpace(PreferredSourceLanguages))
+            {
+                PreferredSourceLanguages = "ja,jpn,en,eng,ko,kor,und";
+            }
+
+            SubtitleAllowedUserIds ??= string.Empty;
+            SubtitleDeniedUserIds ??= string.Empty;
+            GitHubProxyUrl = NormalizeGitHubProxyUrl(GitHubProxyUrl);
+        }
+
+        public static string NormalizeGitHubProxyUrl(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return string.Empty;
+            }
+
+            var trimmed = raw.Trim();
+            if (!trimmed.Contains("://", StringComparison.Ordinal))
+            {
+                if (NonPortSchemeRegex.IsMatch(trimmed))
+                {
+                    return string.Empty;
+                }
+
+                trimmed = "https://" + trimmed;
+            }
+
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+                (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) ||
+                string.IsNullOrWhiteSpace(uri.Host))
+            {
+                return string.Empty;
+            }
+
+            if (trimmed.Contains("{url}", StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed;
+            }
+
+            return trimmed.TrimEnd('/') + "/";
+        }
+
         public const string DefaultSubtitlePrompt =
             "你是一位资深影视字幕翻译专家。请将给定字幕精准、自然、地道地翻译为{{target_language}}。\n" +
             "要求：\n" +
@@ -252,48 +341,7 @@ namespace Lumina.Emby.Configuration
 
         private static void Sanitize(PluginConfiguration cfg)
         {
-            cfg.MaxConcurrency = Math.Clamp(cfg.MaxConcurrency, 1, 16);
-            cfg.IntroSearchMinutes = Math.Clamp(cfg.IntroSearchMinutes, 2, 15);
-            cfg.OutroSearchMinutes = Math.Clamp(cfg.OutroSearchMinutes, 2, 15);
-            cfg.MinSegmentSeconds = Math.Clamp(cfg.MinSegmentSeconds, 10, 60);
-            cfg.MaxIntroSeconds = Math.Clamp(cfg.MaxIntroSeconds, 45, 300);
-            cfg.MaxOutroSeconds = Math.Clamp(cfg.MaxOutroSeconds, 45, 420);
-            cfg.IndexDebounceSeconds = Math.Clamp(cfg.IndexDebounceSeconds, 1, 60);
-            cfg.DashboardSeriesPageSize = Math.Clamp(cfg.DashboardSeriesPageSize, 3, 24);
-            cfg.SubtitleBatchSize = Math.Clamp(cfg.SubtitleBatchSize, 5, 100);
-            cfg.SubtitleTimeoutSeconds = Math.Clamp(cfg.SubtitleTimeoutSeconds, 15, 600);
-            cfg.SubtitleConcurrency = Math.Clamp(cfg.SubtitleConcurrency, 1, 8);
-            cfg.SubtitleThinkingBudgetTokens = Math.Clamp(cfg.SubtitleThinkingBudgetTokens, 0, 65536);
-            cfg.SubtitleTemperature = Math.Clamp(cfg.SubtitleTemperature, 0.0, 2.0);
-            cfg.ExaMaxResults = Math.Clamp(cfg.ExaMaxResults, 1, 10);
-
-            if (string.IsNullOrWhiteSpace(cfg.SearchScopeTypes))
-            {
-                cfg.SearchScopeTypes = "Movie,Series,Episode,BoxSet";
-            }
-
-            if (string.IsNullOrWhiteSpace(cfg.SubtitleTargetLanguage))
-            {
-                cfg.SubtitleTargetLanguage = "zh-CN";
-            }
-
-            if (string.IsNullOrWhiteSpace(cfg.SubtitleCustomPrompt))
-            {
-                cfg.SubtitleCustomPrompt = PluginConfiguration.DefaultSubtitlePrompt;
-            }
-
-            if (string.IsNullOrWhiteSpace(cfg.ExaApiBaseUrl))
-            {
-                cfg.ExaApiBaseUrl = "https://api.exa.ai";
-            }
-
-            if (string.IsNullOrWhiteSpace(cfg.PreferredSourceLanguages))
-            {
-                cfg.PreferredSourceLanguages = "ja,jpn,en,eng,ko,kor,und";
-            }
-
-            cfg.SubtitleAllowedUserIds ??= string.Empty;
-            cfg.SubtitleDeniedUserIds ??= string.Empty;
+            cfg.Normalize();
         }
     }
 }

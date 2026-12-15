@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using MediaBrowser.Common.Plugins;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
@@ -36,6 +37,8 @@ namespace Lumina.Emby
         public IUserManager UserManager { get; internal set; }
         public IItemRepository ItemRepository { get; internal set; }
         public IServerConfigurationManager ServerConfigurationManager { get; internal set; }
+        public IServerApplicationHost ApplicationHost { get; internal set; }
+        public PluginUpdateService UpdateService { get; internal set; }
         public ILogger Logger { get; internal set; }
 
         public Plugin()
@@ -50,7 +53,7 @@ namespace Lumina.Emby
 
         public override Guid Id => PluginGuid;
 
-        public override string Name => "Lumina.Emby";
+        public override string Name => "Lumina";
 
         public override string Description => LuminaLocalization.T("plugin.description");
 

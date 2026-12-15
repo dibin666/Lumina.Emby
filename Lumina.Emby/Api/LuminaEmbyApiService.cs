@@ -201,6 +201,33 @@ namespace Lumina.Emby.Api
         public string SubtitleAllowedUserIds { get; set; }
         public string SubtitleDeniedUserIds { get; set; }
         public int? DashboardSeriesPageSize { get; set; }
+        public bool? EnableAutoUpdateCheck { get; set; }
+        public bool? AutoInstallUpdates { get; set; }
+        public string GitHubProxyUrl { get; set; }
+    }
+
+    [Route("/LuminaEmby/Update/Status", "GET", Summary = "Get Lumina plugin update status")]
+    [Authenticated]
+    public sealed class GetPluginUpdateStatusRequest : IReturn<PluginUpdateSnapshot>
+    {
+    }
+
+    [Route("/LuminaEmby/Update/Check", "POST", Summary = "Check GitHub Releases for Lumina plugin updates")]
+    [Authenticated]
+    public sealed class CheckPluginUpdateRequest : IReturn<PluginUpdateSnapshot>
+    {
+    }
+
+    [Route("/LuminaEmby/Update/Install", "POST", Summary = "Download and install the latest Lumina plugin update in background")]
+    [Authenticated]
+    public sealed class InstallPluginUpdateRequest : IReturn<ActionAckResponse>
+    {
+    }
+
+    [Route("/LuminaEmby/Update/Restart", "POST", Summary = "Request Emby server restart to apply pending Lumina plugin update")]
+    [Authenticated]
+    public sealed class RestartServerForUpdateRequest : IReturn<ActionAckResponse>
+    {
     }
 
     public sealed class SubtitlePermissionResponse
@@ -888,9 +915,138 @@ namespace Lumina.Emby.Api
                 if (request.SubtitleAllowedUserIds != null) cfg.SubtitleAllowedUserIds = request.SubtitleAllowedUserIds.Trim();
                 if (request.SubtitleDeniedUserIds != null) cfg.SubtitleDeniedUserIds = request.SubtitleDeniedUserIds.Trim();
                 if (request.DashboardSeriesPageSize.HasValue) cfg.DashboardSeriesPageSize = request.DashboardSeriesPageSize.Value;
+                if (request.EnableAutoUpdateCheck.HasValue) cfg.EnableAutoUpdateCheck = request.EnableAutoUpdateCheck.Value;
+                if (request.AutoInstallUpdates.HasValue) cfg.AutoInstallUpdates = request.AutoInstallUpdates.Value;
+                if (request.GitHubProxyUrl != null) cfg.GitHubProxyUrl = request.GitHubProxyUrl.Trim();
             });
 
             return store.CloneCurrent();
+        }
+
+        public PluginUpdateSnapshot Get(GetPluginUpdateStatusRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var svc = Plugin.Instance?.UpdateService;
+            if (svc == null)
+            {
+                return new PluginUpdateSnapshot
+                {
+                    State = PluginUpdateState.Idle,
+                    CurrentVersion = PluginUpdateService.FormatVersion(Plugin.Instance?.Version ?? typeof(Plugin).Assembly.GetName().Version),
+                    ReleaseUrl = PluginUpdateService.RepoHtmlUrl,
+                    StatusMessage = LuminaLocalization.ToLocaleText("更新服务未就绪", lang)
+                };
+            }
+
+            var snap = svc.GetSnapshot();
+            if (lang == LuminaLanguage.ZhTw)
+            {
+                snap.StatusMessage = LuminaLocalization.ToLocaleText(snap.StatusMessage, lang);
+                snap.ErrorMessage = LuminaLocalization.ToLocaleText(snap.ErrorMessage, lang);
+            }
+
+            return snap;
+        }
+
+        public PluginUpdateSnapshot Post(CheckPluginUpdateRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var svc = Plugin.Instance?.UpdateService;
+            if (svc == null)
+            {
+                var notReady = LuminaLocalization.ToLocaleText("更新服务未就绪", lang);
+                return new PluginUpdateSnapshot
+                {
+                    State = PluginUpdateState.Failed,
+                    CurrentVersion = PluginUpdateService.FormatVersion(Plugin.Instance?.Version ?? typeof(Plugin).Assembly.GetName().Version),
+                    ReleaseUrl = PluginUpdateService.RepoHtmlUrl,
+                    ErrorMessage = notReady,
+                    StatusMessage = notReady
+                };
+            }
+
+            var snap = svc.CheckForUpdatesAsync(manual: true, cancellationToken: CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
+            if (lang == LuminaLanguage.ZhTw)
+            {
+                snap.StatusMessage = LuminaLocalization.ToLocaleText(snap.StatusMessage, lang);
+                snap.ErrorMessage = LuminaLocalization.ToLocaleText(snap.ErrorMessage, lang);
+            }
+
+            return snap;
+        }
+
+        public ActionAckResponse Post(InstallPluginUpdateRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var svc = Plugin.Instance?.UpdateService;
+            if (svc == null)
+            {
+                return new ActionAckResponse
+                {
+                    Accepted = false,
+                    Message = LuminaLocalization.ToLocaleText("更新服务未就绪", lang)
+                };
+            }
+
+            var snap = svc.GetSnapshot();
+            if (snap.IsBusy)
+            {
+                var busyMsg = string.IsNullOrWhiteSpace(snap.StatusMessage) ? "更新任务正在进行中" : snap.StatusMessage;
+                return new ActionAckResponse
+                {
+                    Accepted = true,
+                    Message = LuminaLocalization.ToLocaleText(busyMsg, lang)
+                };
+            }
+
+            if (snap.PendingRestart && !snap.HasUpdate)
+            {
+                return new ActionAckResponse
+                {
+                    Accepted = false,
+                    Message = LuminaLocalization.ToLocaleText($"已安装 v{snap.InstalledVersion}，请重启 Emby 服务器使其生效", lang)
+                };
+            }
+
+            svc.StartBackgroundInstall();
+            var msg = !string.IsNullOrWhiteSpace(snap.LatestVersion) && snap.HasUpdate
+                ? $"已开始后台下载并安装 v{snap.LatestVersion}"
+                : "已开始后台检查并安装最新版本";
+            return new ActionAckResponse
+            {
+                Accepted = true,
+                Message = LuminaLocalization.ToLocaleText(msg, lang)
+            };
+        }
+
+        public ActionAckResponse Post(RestartServerForUpdateRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var svc = Plugin.Instance?.UpdateService;
+            if (svc == null)
+            {
+                return new ActionAckResponse
+                {
+                    Accepted = false,
+                    Message = LuminaLocalization.ToLocaleText("更新服务未就绪", lang)
+                };
+            }
+
+            var ok = svc.RequestServerRestart();
+            var msg = ok
+                ? "已发送 Emby 服务器重启指令"
+                : "当前运行环境不支持自动重启，请手动重启 Emby 服务器";
+            return new ActionAckResponse
+            {
+                Accepted = ok,
+                Message = LuminaLocalization.ToLocaleText(msg, lang)
+            };
         }
 
         private User ResolveRequestUser()
