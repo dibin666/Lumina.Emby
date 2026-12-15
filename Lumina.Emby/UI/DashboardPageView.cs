@@ -65,6 +65,11 @@ namespace Lumina.Emby.UI
                 _plugin.SearchIndexService.StatsChanged += OnSearchStatsChanged;
             }
 
+            if (_plugin.UpdateService != null)
+            {
+                _plugin.UpdateService.StatusChanged += OnPluginUpdateStatusChanged;
+            }
+
             RefreshOptionsInPlace();
         }
 
@@ -134,6 +139,20 @@ namespace Lumina.Emby.UI
             }
         }
 
+        private void OnPluginUpdateStatusChanged(object sender, PluginUpdateSnapshot snapshot)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            RefreshOptionsInPlace();
+            if (!_disposed)
+            {
+                RaiseUIViewInfoChanged();
+            }
+        }
+
         public override void OnDialogResult(IPluginUIView dialogView, bool completedOk, object data)
         {
             try
@@ -187,6 +206,22 @@ namespace Lumina.Emby.UI
                                 : episodeDialog.SubmittedJob.SeriesName;
                             _operationFeedbackMessage = LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target);
                             _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                        }
+                    }
+                    else if (dialogView is PluginUpdateDialogView updateDialog)
+                    {
+                        shouldInvalidateCache = false;
+                        if (!string.IsNullOrWhiteSpace(updateDialog.LastFeedbackMessage))
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.ToLocaleText(updateDialog.LastFeedbackMessage.Trim(), lang);
+                            _operationFeedbackStatus = updateDialog.LastFeedbackLevel != ItemStatus.None
+                                ? updateDialog.LastFeedbackLevel
+                                : (updateDialog.HasMutated ? ItemStatus.Succeeded : ItemStatus.None);
+                        }
+                        else if (updateDialog.HasMutated || completedOk)
+                        {
+                            _operationFeedbackMessage = NativeUiLocalization.T("updDlg.saved", lang);
+                            _operationFeedbackStatus = ItemStatus.Succeeded;
                         }
                     }
                     else if (data is string message && !string.IsNullOrWhiteSpace(message))
@@ -521,6 +556,104 @@ namespace Lumina.Emby.UI
                     break;
                 }
 
+                case "OpenUpdateDialog":
+                case "OpenUpdateSettings":
+                    return Task.FromResult<IPluginUIView>(new PluginUpdateDialogView(_plugin, User));
+
+                case "CheckPluginUpdate":
+                {
+                    var svc = _plugin.UpdateService;
+                    lock (_uiLock)
+                    {
+                        if (svc == null)
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
+                            _operationFeedbackStatus = ItemStatus.Failed;
+                        }
+                        else if (svc.GetSnapshot().IsBusy)
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateBusy", lang);
+                            _operationFeedbackStatus = ItemStatus.InProgress;
+                        }
+                        else
+                        {
+                            svc.StartBackgroundCheck(manual: true);
+                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateCheckStarted", lang);
+                            _operationFeedbackStatus = ItemStatus.InProgress;
+                        }
+                    }
+
+                    break;
+                }
+
+                case "InstallPluginUpdate":
+                {
+                    var svc = _plugin.UpdateService;
+                    lock (_uiLock)
+                    {
+                        if (svc == null)
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
+                            _operationFeedbackStatus = ItemStatus.Failed;
+                        }
+                        else
+                        {
+                            var snap = svc.GetSnapshot();
+                            if (snap.IsBusy)
+                            {
+                                _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateBusy", lang);
+                                _operationFeedbackStatus = ItemStatus.InProgress;
+                            }
+                            else if (snap.PendingRestart && !snap.HasUpdate)
+                            {
+                                var targetVer = !string.IsNullOrWhiteSpace(snap.InstalledVersion)
+                                    ? snap.InstalledVersion
+                                    : snap.LatestVersion;
+                                _operationFeedbackMessage = LuminaLocalization.Format(lang, "dash.fb.updatePendingRestart", targetVer);
+                                _operationFeedbackStatus = ItemStatus.Succeeded;
+                            }
+                            else if (!snap.HasUpdate)
+                            {
+                                _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateUpToDate", lang);
+                                _operationFeedbackStatus = ItemStatus.None;
+                            }
+                            else
+                            {
+                                svc.StartBackgroundInstall();
+                                _operationFeedbackMessage = LuminaLocalization.Format(lang, "dash.fb.updateInstallStarted", snap.LatestVersion);
+                                _operationFeedbackStatus = ItemStatus.InProgress;
+                            }
+                        }
+                    }
+
+                    break;
+                }
+
+                case "RestartEmbyServer":
+                {
+                    var svc = _plugin.UpdateService;
+                    lock (_uiLock)
+                    {
+                        if (svc == null)
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.updateNotReady", lang);
+                            _operationFeedbackStatus = ItemStatus.Failed;
+                        }
+                        else if (svc.RequestServerRestart())
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.restartRequested", lang);
+                            _operationFeedbackStatus = ItemStatus.Succeeded;
+                        }
+                        else
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.restartUnsupported", lang);
+                            _operationFeedbackStatus = ItemStatus.Warning;
+                        }
+                    }
+
+                    break;
+                }
+
                 default:
                     return Task.FromResult<IPluginUIView>(null);
             }
@@ -621,6 +754,9 @@ namespace Lumina.Emby.UI
                     LuminaLocalization.T("dash.opFeedback", lang),
                     opts.HasOperationFeedback ? LuminaLocalization.ToLocaleText(_operationFeedbackMessage, lang) : string.Empty,
                     _operationFeedbackStatus);
+
+                // 1b. Plugin version & update section (populated before warming early-return so update UI is always live)
+                UpdatePluginUpdateSection(opts, lang);
 
                 // 2. Active tasks list (intro + subtitle jobs)
                 opts.ActiveTasksList.Clear();
@@ -1042,6 +1178,7 @@ namespace Lumina.Emby.UI
             opts.RunAutoSubtitleButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.autoSub", lang)) { Icon = IconNames.translate, CommandId = "StartAutoSubtitle" };
             opts.RebuildSearchButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.rebuildSearch", lang)) { Icon = IconNames.manage_search, CommandId = "RebuildSearchIndex" };
             opts.RefreshDashboardButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.refresh", lang)) { Icon = IconNames.refresh, CommandId = "RefreshDashboard" };
+            opts.OpenUpdateDialogButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.update", lang)) { Icon = IconNames.system_update, CommandId = "OpenUpdateDialog" };
             opts.Spacer1 ??= new SpacerItem(SpacerSize.Small);
             opts.LibraryCaption ??= new CaptionItem(LuminaLocalization.T("dash.libCaption", lang)) { Icon = IconNames.folder_special };
             opts.LibraryProgressList ??= new GenericItemList();
@@ -1052,10 +1189,17 @@ namespace Lumina.Emby.UI
             opts.PrevSeriesPageButton ??= new ButtonItem(LuminaLocalization.T("dash.prevPage", lang)) { Icon = IconNames.navigate_before, CommandId = "DashboardPrevPage" };
             opts.NextSeriesPageButton ??= new ButtonItem(LuminaLocalization.T("dash.nextPage", lang)) { Icon = IconNames.navigate_next, CommandId = "DashboardNextPage" };
             opts.SeriesProgressList ??= new GenericItemList();
+            opts.Spacer3 ??= new SpacerItem(SpacerSize.Small);
+            opts.UpdateCaption ??= new CaptionItem(LuminaLocalization.T("dash.updateCaption", lang)) { Icon = IconNames.system_update };
+            opts.CheckUpdateButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.checkUpdate", lang)) { Icon = IconNames.update, CommandId = "CheckPluginUpdate" };
+            opts.InstallUpdateButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.installUpdate", lang)) { Icon = IconNames.cloud_download, CommandId = "InstallPluginUpdate" };
+            opts.OpenUpdateSettingsButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.updateSettings", lang)) { Icon = IconNames.settings, CommandId = "OpenUpdateSettings" };
+            opts.RestartEmbyButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.restartEmby", lang)) { Icon = IconNames.restart_alt, CommandId = "RestartEmbyServer" };
 
             opts.ActiveCaption.Caption = LuminaLocalization.T("dash.activeCaption", lang);
             opts.LibraryCaption.Caption = LuminaLocalization.T("dash.libCaption", lang);
             opts.SeriesCaption.Caption = LuminaLocalization.T("dash.seriesCaption", lang);
+            opts.UpdateCaption.Caption = LuminaLocalization.T("dash.updateCaption", lang);
             opts.StartDetectionButton.Caption = LuminaLocalization.T("dash.btn.startIntro", lang);
             opts.StopDetectionButton.Caption = LuminaLocalization.T("dash.btn.stopIntro", lang);
             opts.RunAutoSubtitleButton.Caption = LuminaLocalization.T("dash.btn.autoSub", lang);
@@ -1065,6 +1209,159 @@ namespace Lumina.Emby.UI
             opts.ClearSeriesSearchButton.Caption = LuminaLocalization.T("dash.btn.clearSearch", lang);
             opts.PrevSeriesPageButton.Caption = LuminaLocalization.T("dash.prevPage", lang);
             opts.NextSeriesPageButton.Caption = LuminaLocalization.T("dash.nextPage", lang);
+            opts.CheckUpdateButton.Caption = LuminaLocalization.T("dash.btn.checkUpdate", lang);
+            opts.InstallUpdateButton.Caption = LuminaLocalization.T("dash.btn.installUpdate", lang);
+            opts.OpenUpdateSettingsButton.Caption = LuminaLocalization.T("dash.btn.updateSettings", lang);
+            opts.RestartEmbyButton.Caption = LuminaLocalization.T("dash.btn.restartEmby", lang);
+        }
+
+        private void UpdatePluginUpdateSection(DashboardOptions opts, LuminaLanguage lang)
+        {
+            var svc = _plugin.UpdateService;
+            var hasService = svc != null;
+            var snap = svc?.GetSnapshot() ?? new PluginUpdateSnapshot
+            {
+                State = PluginUpdateState.Idle,
+                CurrentVersion = PluginUpdateService.FormatVersion(_plugin.Version ?? typeof(Plugin).Assembly.GetName().Version),
+                ReleaseUrl = PluginUpdateService.RepoHtmlUrl
+            };
+
+            var currentVer = !string.IsNullOrWhiteSpace(snap.CurrentVersion) ? snap.CurrentVersion : "0.0.0";
+            var latestVer = !string.IsNullOrWhiteSpace(snap.LatestVersion) ? snap.LatestVersion : currentVer;
+            var installedVer = !string.IsNullOrWhiteSpace(snap.InstalledVersion) ? snap.InstalledVersion : latestVer;
+            var errText = !string.IsNullOrWhiteSpace(snap.ErrorMessage)
+                ? LuminaLocalization.ToLocaleText(snap.ErrorMessage.Trim(), lang)
+                : LuminaLocalization.ToLocaleText(snap.StatusMessage ?? string.Empty, lang);
+
+            // Conditional top notice banner (ONLY for UpdateAvailable / Downloading / Installing / PendingRestart / Failed)
+            var showNotice = snap.State == PluginUpdateState.UpdateAvailable ||
+                             snap.State == PluginUpdateState.Downloading ||
+                             snap.State == PluginUpdateState.Installing ||
+                             snap.State == PluginUpdateState.PendingRestart ||
+                             snap.State == PluginUpdateState.Failed;
+            opts.HasUpdateNotice = showNotice;
+            if (showNotice)
+            {
+                var (noticeText, noticeLevel) = snap.State switch
+                {
+                    PluginUpdateState.UpdateAvailable => (
+                        LuminaLocalization.Format(lang, "dash.update.noticeAvailable", latestVer, currentVer),
+                        ItemStatus.Warning),
+                    PluginUpdateState.Downloading => (
+                        LuminaLocalization.Format(lang, "dash.update.noticeDownloading", latestVer, Math.Clamp(snap.DownloadPercent, 0, 100)),
+                        ItemStatus.InProgress),
+                    PluginUpdateState.Installing => (
+                        LuminaLocalization.Format(lang, "dash.update.noticeInstalling", latestVer),
+                        ItemStatus.InProgress),
+                    PluginUpdateState.PendingRestart => (
+                        LuminaLocalization.Format(lang, "dash.update.noticePendingRestart", installedVer, currentVer),
+                        ItemStatus.Succeeded),
+                    PluginUpdateState.Failed => (
+                        LuminaLocalization.Format(lang, "dash.update.noticeFailed", errText),
+                        ItemStatus.Failed),
+                    _ => (string.Empty, ItemStatus.None)
+                };
+
+                opts.UpdateNoticeStatus = new StatusItem(
+                    LuminaLocalization.T("dash.updateNotice", lang),
+                    noticeText,
+                    noticeLevel);
+            }
+            else
+            {
+                opts.UpdateNoticeStatus = new StatusItem(
+                    LuminaLocalization.T("dash.updateNotice", lang),
+                    string.Empty,
+                    ItemStatus.None);
+            }
+
+            // Dynamic top action bar button caption
+            if (snap.IsBusy)
+            {
+                opts.OpenUpdateDialogButton.Caption = LuminaLocalization.T("dash.btn.updating", lang);
+            }
+            else if (snap.PendingRestart || snap.State == PluginUpdateState.PendingRestart)
+            {
+                opts.OpenUpdateDialogButton.Caption = LuminaLocalization.T("dash.btn.pendingRestart", lang);
+            }
+            else if (snap.HasUpdate && !string.IsNullOrWhiteSpace(snap.LatestVersion))
+            {
+                opts.OpenUpdateDialogButton.Caption = LuminaLocalization.Format(lang, "dash.btn.updateVersion", snap.LatestVersion);
+            }
+            else
+            {
+                opts.OpenUpdateDialogButton.Caption = LuminaLocalization.T("dash.btn.update", lang);
+            }
+
+            opts.OpenUpdateDialogButton.IsEnabled = true;
+
+            // Bottom version & update status card
+            var verParts = new List<string>
+            {
+                LuminaLocalization.Format(lang, "dash.update.verPrefix", currentVer)
+            };
+
+            ItemStatus verStatusLevel;
+            switch (snap.State)
+            {
+                case PluginUpdateState.Checking:
+                    verParts.Add(LuminaLocalization.T("dash.update.stateChecking", lang));
+                    verStatusLevel = ItemStatus.InProgress;
+                    break;
+                case PluginUpdateState.UpdateAvailable:
+                    verParts.Add(LuminaLocalization.Format(lang, "dash.update.stateAvailable", latestVer));
+                    verStatusLevel = ItemStatus.Warning;
+                    break;
+                case PluginUpdateState.Downloading:
+                    verParts.Add(LuminaLocalization.Format(lang, "dash.update.stateDownloading", latestVer, Math.Clamp(snap.DownloadPercent, 0, 100)));
+                    verStatusLevel = ItemStatus.InProgress;
+                    break;
+                case PluginUpdateState.Installing:
+                    verParts.Add(LuminaLocalization.Format(lang, "dash.update.stateInstalling", latestVer));
+                    verStatusLevel = ItemStatus.InProgress;
+                    break;
+                case PluginUpdateState.PendingRestart:
+                    verParts.Add(LuminaLocalization.Format(lang, "dash.update.statePendingRestart", installedVer));
+                    verStatusLevel = ItemStatus.Succeeded;
+                    break;
+                case PluginUpdateState.UpToDate:
+                    verParts.Add(LuminaLocalization.T("dash.update.stateUpToDate", lang));
+                    verStatusLevel = ItemStatus.Succeeded;
+                    break;
+                case PluginUpdateState.Failed:
+                    verParts.Add(LuminaLocalization.Format(lang, "dash.update.stateFailed", errText));
+                    verStatusLevel = ItemStatus.Failed;
+                    break;
+                default:
+                    verParts.Add(LuminaLocalization.T("dash.update.stateIdle", lang));
+                    verStatusLevel = ItemStatus.None;
+                    break;
+            }
+
+            if (snap.CheckedAt.HasValue && snap.State != PluginUpdateState.Checking)
+            {
+                var checkedTime = snap.CheckedAt.Value.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+                verParts.Add(LuminaLocalization.Format(lang, "dash.update.checkedAt", checkedTime));
+            }
+
+            opts.PluginVersionStatus = new StatusItem(
+                LuminaLocalization.T("dash.pluginVersion", lang),
+                string.Join(" · ", verParts),
+                verStatusLevel);
+
+            // Bottom update buttons
+            opts.CheckUpdateButton.IsEnabled = hasService && !snap.IsBusy;
+            opts.InstallUpdateButton.IsEnabled = hasService && snap.HasUpdate && !snap.IsBusy && !snap.PendingRestart;
+            opts.InstallUpdateButton.ConfirmationPrompt = snap.HasUpdate && !string.IsNullOrWhiteSpace(snap.LatestVersion)
+                ? LuminaLocalization.Format(lang, "dash.btn.installUpdateConfirmVer", snap.LatestVersion)
+                : LuminaLocalization.T("dash.btn.installUpdateConfirm", lang);
+            opts.OpenUpdateSettingsButton.IsEnabled = true;
+
+            var canRestart = hasService && snap.PendingRestart && snap.CanRestartServer;
+            opts.CanRestartForUpdate = canRestart;
+            opts.RestartEmbyButton.IsVisible = canRestart;
+            opts.RestartEmbyButton.IsEnabled = canRestart;
+            opts.RestartEmbyButton.ConfirmationPrompt = LuminaLocalization.T("dash.btn.restartEmbyConfirm", lang);
         }
 
         private string ResolveSeriesDisplayName(long seriesId, LuminaLanguage lang)
@@ -1184,26 +1481,35 @@ namespace Lumina.Emby.UI
 
         public override void Dispose()
         {
-            _disposed = true;
-            DashboardDataService.OverviewCacheUpdated -= OnOverviewCacheUpdated;
-
-            if (_plugin.IntroDetectionEngine != null)
-            {
-                _plugin.IntroDetectionEngine.ProgressTracker.ProgressUpdated -= OnDetectionProgressUpdated;
-            }
-
-            if (_plugin.SubtitleTranslationService != null)
-            {
-                _plugin.SubtitleTranslationService.ProgressTracker.ProgressUpdated -= OnSubtitleProgressUpdated;
-            }
-
-            if (_plugin.SearchIndexService != null)
-            {
-                _plugin.SearchIndexService.StatsChanged -= OnSearchStatsChanged;
-            }
-
             lock (_uiLock)
             {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                DashboardDataService.OverviewCacheUpdated -= OnOverviewCacheUpdated;
+
+                if (_plugin.IntroDetectionEngine != null)
+                {
+                    _plugin.IntroDetectionEngine.ProgressTracker.ProgressUpdated -= OnDetectionProgressUpdated;
+                }
+
+                if (_plugin.SubtitleTranslationService != null)
+                {
+                    _plugin.SubtitleTranslationService.ProgressTracker.ProgressUpdated -= OnSubtitleProgressUpdated;
+                }
+
+                if (_plugin.SearchIndexService != null)
+                {
+                    _plugin.SearchIndexService.StatsChanged -= OnSearchStatsChanged;
+                }
+
+                if (_plugin.UpdateService != null)
+                {
+                    _plugin.UpdateService.StatusChanged -= OnPluginUpdateStatusChanged;
+                }
             }
 
             base.Dispose();

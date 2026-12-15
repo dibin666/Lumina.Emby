@@ -96,6 +96,7 @@ function browserSuite() {
               <div class="fldContainer" data-id="DetectionStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">片头片尾探测</div><div class="listItemBodyText secondary">空闲待命 · 并发 4 线程</div></div></div></div></div>
               <div class="fldContainer statusItem" data-id="SubtitleStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">AI 字幕翻译</div><div class="listItemBodyText secondary">OpenAI Chat / gpt-4o-mini · 自动翻译已开 · 自动 2 部</div></div></div></div></div>
               <div class="fldContainer statusItem" data-id="SearchIndexStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">中文搜索索引</div><div class="listItemBodyText secondary">已索引 120 项（剧集 10 / 单集 100 / 电影 10）· 45.2 KB · 未构建</div></div></div></div></div>
+              <div class="fldContainer statusItem hide" data-id="UpdateNoticeStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">插件更新提示</div><div class="listItemBodyText secondary">发现新版本 v1.3.0（当前 v1.2.0），请点击「立即更新」或「更新详情与设置」升级。</div></div></div></div></div>
               <div class="fldContainer progressItem hide" data-id="OverallProgress"><progress value="83" max="100"></progress><div class="progressText">10/12 集 (83%) · 片头 10 / 片尾 10</div></div>
               <div class="captionItem hide" data-id="ActiveCaption">正在处理（2 项）</div>
               <div class="fldContainer hide" data-id="ActiveTasksList"><div class="paperList">
@@ -107,6 +108,7 @@ function browserSuite() {
                 <button type="button" data-data1="StartAutoSubtitle"><span class="emby-button-foreground">自动翻译</span></button>
                 <button type="button" data-data1="RebuildSearchIndex"><span class="emby-button-foreground">重建索引</span></button>
                 <button type="button" data-data1="RefreshDashboard"><span class="emby-button-foreground">刷新</span></button>
+                <button type="button" data-data1="OpenUpdateDialog"><span class="emby-button-foreground">插件更新</span></button>
               </div>
               <div class="fldContainer statusItem hide" data-id="OperationFeedbackStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">操作提示</div><div class="listItemBodyText secondary">媒体库概览已刷新。</div></div></div></div></div>
               <div class="captionItem" data-id="LibraryCaption">媒体库概览 · 更新于 12:34:56</div>
@@ -130,6 +132,15 @@ function browserSuite() {
                   <button type="button" data-data1="TranslateSeries:11"><span class="emby-button-foreground">翻译全剧</span></button>
                 </div>
               </div></div>
+              <div class="spacerItem"></div>
+              <div class="captionItem" data-id="UpdateCaption">版本与更新</div>
+              <div class="fldContainer statusItem" data-id="PluginVersionStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">版本信息</div><div class="listItemBodyText secondary">当前 v1.2.0 · GitHub：dibin666/Lumina.Emby · 发现新版本 v1.3.0 · 检查于 12:34:56</div></div></div></div></div>
+              <div class="buttonGroup">
+                <button type="button" data-data1="CheckPluginUpdate"><span class="emby-button-foreground">检查更新</span></button>
+                <button type="button" data-data1="InstallPluginUpdate"><span class="emby-button-foreground">立即更新</span></button>
+                <button type="button" data-data1="OpenUpdateSettings"><span class="emby-button-foreground">更新详情与设置</span></button>
+                <button type="button" data-data1="RestartEmbyServer"><span class="emby-button-foreground">重启 Emby</span></button>
+              </div>
             </div></form>
           </div></div></div></div></div>`;
         T.detectPages();
@@ -268,6 +279,122 @@ function browserSuite() {
             T.detectPages();
             check(document.querySelector('[data-id="SeriesCaption"]').textContent === "剧集进度（第 1/3 页 · 共 30 部）", "paged series caption did not round-trip back to zh-CN");
             check(document.querySelector('[data-id="SeriesProgressList"] .secondary').textContent === "已解析 10/12 · 片头 10 / 片尾 10 · 外挂字幕 12 · 已译 0", "series metadata did not round-trip back to zh-CN");
+        });
+        await step("dashboard update notice preserves 3-up cards, bottom PluginVersionStatus has 0px inner padding, and PluginUpdateDialogView localizes cleanly", async () => {
+            reset();
+            const form = dashboardFixture();
+            const detCard = document.querySelector('[data-id="DetectionStatus"]');
+            const subCard = document.querySelector('[data-id="SubtitleStatus"]');
+            const idxCard = document.querySelector('[data-id="SearchIndexStatus"]');
+            const noticeCard = document.querySelector('[data-id="UpdateNoticeStatus"]');
+            const verCard = document.querySelector('[data-id="PluginVersionStatus"]');
+
+            // Reveal UpdateNoticeStatus while OverallProgress stays hidden (adjacent to top 3 status cards!)
+            noticeCard.classList.remove("hide");
+            T.detectPages();
+            check(detCard.classList.contains("lumina-col-4"), "DetectionStatus dropped out of 3-up row when UpdateNoticeStatus became visible");
+            check(subCard.classList.contains("lumina-col-4"), "SubtitleStatus dropped out of 3-up row when UpdateNoticeStatus became visible");
+            check(idxCard.classList.contains("lumina-col-4"), "SearchIndexStatus dropped out of 3-up row when UpdateNoticeStatus became visible");
+            check(
+                noticeCard.classList.contains("lumina-native-status") &&
+                !noticeCard.classList.contains("lumina-col-4") &&
+                !noticeCard.classList.contains("lumina-col-6"),
+                "UpdateNoticeStatus must render as a full-width status banner without joining the 3-up row"
+            );
+
+            // Check 0px inner .listItem padding on both UpdateNoticeStatus and bottom PluginVersionStatus in light & dark themes
+            const checkZeroInnerPadding = (el, name, theme) => {
+                check(el.classList.contains("lumina-native-status"), `${theme}: ${name} missing lumina-native-status`);
+                const innerItemCs = window.getComputedStyle(el.querySelector(".paperList .listItem"));
+                check(
+                    innerItemCs.paddingTop === "0px" && innerItemCs.paddingRight === "0px" &&
+                    innerItemCs.paddingBottom === "0px" && innerItemCs.paddingLeft === "0px",
+                    `${theme}: ${name} inner .listItem double-padded: ${innerItemCs.padding}`
+                );
+            };
+            checkZeroInnerPadding(noticeCard, "UpdateNoticeStatus", "light");
+            checkZeroInnerPadding(verCard, "PluginVersionStatus", "light");
+            document.body.style.backgroundColor = "#141414";
+            T.detectPages();
+            checkZeroInnerPadding(noticeCard, "UpdateNoticeStatus", "dark");
+            checkZeroInnerPadding(verCard, "PluginVersionStatus", "dark");
+            document.body.style.backgroundColor = "";
+
+            // Mount native PluginUpdateDialogView alongside Dashboard
+            const updDlg = document.createElement("div");
+            updDlg.className = "formDialog";
+            updDlg.id = "plugin-update-dlg";
+            updDlg.style.display = "block";
+            updDlg.innerHTML = `<form class="genericEditForm">
+              <h3 class="formDialogHeaderTitle">版本更新与设置</h3>
+              <p class="editorDescription">检查并安装 GitHub Releases 插件更新，配置自动监测与加速代理。</p>
+              <div class="fldContainer statusItem" data-id="UpdateStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">更新状态</div><div class="listItemBodyText secondary">当前版本 v1.2.0 · 最新版本 v1.3.0 · 发现新版本 v1.3.0 · 检查于 12:34:56</div></div></div></div></div>
+              <div class="fldContainer progressItem" data-id="DownloadProgress"><progress value="65" max="100"></progress><div class="progressText">正在下载 Lumina v1.3.0 (65%)</div></div>
+              <div class="labelItem" data-id="GitHubRepoLink"><a href="https://github.com/dibin666/Lumina.Emby">GitHub 仓库：dibin666/Lumina.Emby（打开发布页）</a></div>
+              <div class="labelItem" data-id="ReleaseNotesLabel">更新说明（v1.3.0）：\n- 新增自动更新</div>
+              <div class="buttonGroup">
+                <button type="button" data-data1="CheckUpdateInDialog"><span class="emby-button-foreground">立即检查更新</span></button>
+                <button type="button" data-data1="InstallUpdateInDialog"><span class="emby-button-foreground">下载并安装更新</span></button>
+                <button type="button" data-data1="RestartServerInDialog"><span class="emby-button-foreground">立即重启 Emby</span></button>
+              </div>
+              <div class="captionItem" data-id="SettingsCaption">更新设置</div>
+              <div class="checkboxContainer"><label><input type="checkbox" data-id="EnableAutoUpdateCheck" checked><span class="checkboxLabel">自动监测 GitHub 更新</span></label><div class="fieldDescription">启动后及每 12 小时自动检查 dibin666/Lumina.Emby 新版本。</div></div>
+              <div class="checkboxContainer"><label><input type="checkbox" data-id="AutoInstallUpdates"><span class="checkboxLabel">发现新版本后自动下载安装</span></label><div class="fieldDescription">后台校验并替换插件文件，仍需重启 Emby 生效。</div></div>
+              <div class="inputContainer"><label class="inputLabel">GitHub 加速代理（可选）</label><input type="text" data-id="GitHubProxyUrl"><div class="fieldDescription">留空直连；如网络受限可填写 https://gh-proxy.com/ 等前缀或含 {url} 模板。</div></div>
+              <div class="formDialogFooter"><button type="submit"><span class="emby-button-foreground">保存设置</span></button></div>
+            </form>`;
+            document.body.appendChild(updDlg);
+
+            document.documentElement.lang = "zh-TW";
+            T.detectPages();
+
+            // Dialog must NEVER be hijacked by page shells or scroll lock
+            const dlgForm = updDlg.querySelector("form");
+            check(!dlgForm.classList.contains("lumina-native-shell") && !dlgForm.classList.contains("lumina-settings-shell"),
+                "PluginUpdateDialogView form must not be hijacked by page shell");
+            check(!document.querySelector(".scrollFrameY").classList.contains("lumina-scroll-locked"),
+                "PluginUpdateDialogView must not trigger scroll lock");
+            check(window.getComputedStyle(updDlg).fontVariantNumeric === "tabular-nums",
+                "PluginUpdateDialogView scoped dialog CSS did not match");
+            check(window.getComputedStyle(updDlg.querySelector('[data-id="ReleaseNotesLabel"]')).whiteSpace === "pre-line",
+                "PluginUpdateDialogView ReleaseNotesLabel white-space rule did not apply");
+
+            // Verify Dashboard update strings localized to zh-TW
+            check(noticeCard.querySelector(".secondary").textContent === "發現新版本 v1.3.0（目前 v1.2.0），請點擊「立即更新」或「更新詳情與設定」升級。",
+                "UpdateNoticeStatus did not localize to zh-TW: " + noticeCard.querySelector(".secondary").textContent);
+            check(document.querySelector('[data-data1="OpenUpdateDialog"]').textContent.trim() === "外掛更新",
+                "OpenUpdateDialog button did not localize to zh-TW");
+            check(document.querySelector('[data-id="UpdateCaption"]').textContent === "版本與更新",
+                "UpdateCaption did not localize to zh-TW");
+            check(verCard.querySelector(".secondary").textContent === "目前 v1.2.0 · GitHub：dibin666/Lumina.Emby · 發現新版本 v1.3.0 · 檢查於 12:34:56",
+                "PluginVersionStatus did not localize to zh-TW: " + verCard.querySelector(".secondary").textContent);
+            check(document.querySelector('[data-data1="CheckPluginUpdate"]').textContent.trim() === "檢查更新", "CheckPluginUpdate did not localize");
+            check(document.querySelector('[data-data1="OpenUpdateSettings"]').textContent.trim() === "更新詳情與設定", "OpenUpdateSettings did not localize");
+            check(document.querySelector('[data-data1="RestartEmbyServer"]').textContent.trim() === "重啟 Emby", "RestartEmbyServer did not localize");
+
+            // Verify PluginUpdateDialogView strings localized to zh-TW
+            check(updDlg.querySelector(".formDialogHeaderTitle").textContent === "版本更新與設定", "Dialog title did not localize");
+            check(updDlg.querySelector('[data-id="UpdateStatus"] .secondary').textContent === "目前版本 v1.2.0 · 最新版本 v1.3.0 · 發現新版本 v1.3.0 · 檢查於 12:34:56",
+                "Dialog UpdateStatus did not localize: " + updDlg.querySelector('[data-id="UpdateStatus"] .secondary').textContent);
+            check(updDlg.querySelector('[data-id="DownloadProgress"] .progressText').textContent === "正在下載 Lumina v1.3.0 (65%)",
+                "Dialog DownloadProgress did not localize: " + updDlg.querySelector('[data-id="DownloadProgress"] .progressText').textContent);
+            check(updDlg.querySelector('[data-id="GitHubRepoLink"] a').textContent === "GitHub 倉庫：dibin666/Lumina.Emby（開啟發佈頁）",
+                "Dialog GitHubRepoLink did not localize: " + updDlg.querySelector('[data-id="GitHubRepoLink"] a').textContent);
+            check(updDlg.querySelector('[data-id="ReleaseNotesLabel"]').textContent.startsWith("更新說明（v1.3.0）："),
+                "Dialog ReleaseNotesLabel did not localize: " + updDlg.querySelector('[data-id="ReleaseNotesLabel"]').textContent);
+            check(updDlg.querySelector('[data-data1="CheckUpdateInDialog"]').textContent.trim() === "立即檢查更新", "CheckUpdateInDialog did not localize");
+            check(updDlg.querySelector('[data-data1="InstallUpdateInDialog"]').textContent.trim() === "下載並安裝更新", "InstallUpdateInDialog did not localize");
+            check(updDlg.querySelector('[data-data1="RestartServerInDialog"]').textContent.trim() === "立即重啟 Emby", "RestartServerInDialog did not localize");
+            check(updDlg.querySelector(".formDialogFooter button").textContent.trim() === "儲存設定", "Dialog OK button did not localize");
+            check(updDlg.querySelector(".checkboxLabel").textContent === "自動監測 GitHub 更新", "Dialog checkbox label did not localize");
+            check(updDlg.querySelector(".inputLabel").textContent === "GitHub 加速代理（可選）", "Dialog proxy input label did not localize");
+
+            // Bidirectional round-trip back to zh-CN
+            document.documentElement.lang = "zh-CN";
+            T.detectPages();
+            check(updDlg.querySelector(".formDialogHeaderTitle").textContent === "版本更新与设置", "Dialog title did not round-trip back to zh-CN");
+            check(updDlg.querySelector('[data-id="GitHubRepoLink"] a').textContent === "GitHub 仓库：dibin666/Lumina.Emby（打开发布页）", "Dialog repo link did not round-trip back to zh-CN");
+            check(verCard.querySelector(".secondary").textContent === "当前 v1.2.0 · GitHub：dibin666/Lumina.Emby · 发现新版本 v1.3.0 · 检查于 12:34:56", "PluginVersionStatus did not round-trip back to zh-CN");
         });
         await step("native logs stays visible with wide polish, 4-column filters, native scroll, and localization", async () => {
             reset();
@@ -629,7 +756,7 @@ test("Lumina client browser regressions", async (t) => {
         const match = output.match(/<pre id="lumina-test-result">([\s\S]*?)<\/pre>/);
         assert.ok(match, "Chromium did not produce test results");
         const results = JSON.parse(match[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
-        assert.equal(results.length, 12, "browser suite did not finish all tests");
+        assert.equal(results.length, 13, "browser suite did not finish all tests");
         for (const result of results) await t.test(result.name, () => assert.ok(result.ok, result.error));
     } finally {
         fs.rmSync(directory, { recursive: true, force: true });

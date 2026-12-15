@@ -213,6 +213,44 @@
         ["无文本字幕", "無文字字幕"],
         ["排队中", "排隊中"],
 
+        // Dashboard & Plugin Update
+        ["插件更新提示", "外掛更新提示"],
+        ["版本与更新", "版本與更新"],
+        ["版本信息", "版本資訊"],
+        ["插件更新", "外掛更新"],
+        ["待重启生效", "待重啟生效"],
+        ["检查更新", "檢查更新"],
+        ["更新详情与设置", "更新詳情與設定"],
+        ["重启 Emby", "重啟 Emby"],
+        ["尚未检查更新", "尚未檢查更新"],
+        ["正在检查更新…", "正在檢查更新…"],
+        ["插件更新服务未就绪。", "外掛更新服務未就緒。"],
+        ["插件更新操作正在进行中，请稍候。", "外掛更新操作正在進行中，請稍候。"],
+        ["已开始检查 GitHub Releases 更新，请稍候。", "已開始檢查 GitHub Releases 更新，請稍候。"],
+        ["当前已是最新版本，无需更新。", "目前已是最新版本，無需更新。"],
+        ["已请求重启 Emby 服务器，请稍候重新连接。", "已請求重啟 Emby 伺服器，請稍候重新連線。"],
+        ["当前 Emby 运行环境不支持自动重启，请手动重启 Emby 服务以应用更新。", "目前 Emby 執行環境不支援自動重啟，請手動重啟 Emby 服務以套用更新。"],
+        ["版本更新与设置", "版本更新與設定"],
+        ["检查并安装 GitHub Releases 插件更新，配置自动监测与加速代理。", "檢查並安裝 GitHub Releases 外掛更新，設定自動監測與加速代理。"],
+        ["保存设置", "儲存設定"],
+        ["更新状态", "更新狀態"],
+        ["下载进度", "下載進度"],
+        ["GitHub 仓库：dibin666/Lumina.Emby（打开发布页）", "GitHub 倉庫：dibin666/Lumina.Emby（開啟發佈頁）"],
+        ["立即检查更新", "立即檢查更新"],
+        ["下载并安装更新", "下載並安裝更新"],
+        ["立即重启 Emby", "立即重啟 Emby"],
+        ["更新设置", "更新設定"],
+        ["自动监测 GitHub 更新", "自動監測 GitHub 更新"],
+        ["启动后及每 12 小时自动检查 dibin666/Lumina.Emby 新版本。", "啟動後及每 12 小時自動檢查 dibin666/Lumina.Emby 新版本。"],
+        ["发现新版本后自动下载安装", "發現新版本後自動下載安裝"],
+        ["后台校验并替换插件文件，仍需重启 Emby 生效。", "背景校驗並替換外掛檔案，仍需重啟 Emby 生效。"],
+        ["GitHub 加速代理（可选）", "GitHub 加速代理（可選）"],
+        ["留空直连；如网络受限可填写 https://gh-proxy.com/ 等前缀或含 {url} 模板。", "留空直連；如網路受限可填寫 https://gh-proxy.com/ 等前綴或含 {url} 範本。"],
+        ["更新设置已保存。", "更新設定已儲存。"],
+        ["GitHub 加速代理地址无效，请填写有效的 http:// 或 https:// 地址，或留空直连。", "GitHub 加速代理位址無效，請填寫有效的 http:// 或 https:// 位址，或留空直連。"],
+        ["确认下载并安装最新版本的 Lumina 插件？安装完成后需重启 Emby 生效。", "確認下載並安裝最新版本的 Lumina 外掛？安裝完成後需重啟 Emby 生效。"],
+        ["确认立即重启 Emby 服务器以应用新版本 Lumina 插件？当前正在播放的会话将会中断。", "確認立即重啟 Emby 伺服器以套用新版本 Lumina 外掛？目前正在播放的工作階段將會中斷。"],
+
         // Logs
         ["日志概览", "記錄概覽"],
         ["暂无记录", "暫無記錄"],
@@ -508,7 +546,17 @@
         [/^共 (\d+) 条：(.+)$/, "共 $1 條：$2", /^共 (\d+) 條：(.+)$/, "共 $1 条：$2"],
         [/^(\d+) 部\/页$/, "$1 部/頁", /^(\d+) 部\/頁$/, "$1 部/页"],
         [/^(\d+) 条\/页$/, "$1 筆/頁", /^(\d+) 筆\/頁$/, "$1 条/页"],
-        [/^全部源语言（共 (\d+) 条）$/, "全部來源語言（共 $1 條）", /^全部來源語言（共 (\d+) 條）$/, "全部源语言（共 $1 条）"]
+        [/^全部源语言（共 (\d+) 条）$/, "全部來源語言（共 $1 條）", /^全部來源語言（共 (\d+) 條）$/, "全部源语言（共 $1 条）"],
+        [/^发现新版本 v([^（]+)（当前 v([^）]+)），请点击「立即更新」或「更新详情与设置」升级。$/, "發現新版本 v$1（目前 v$2），請點擊「立即更新」或「更新詳情與設定」升級。", /^發現新版本 v([^（]+)（目前 v([^）]+)），請點擊「立即更新」或「更新詳情與設定」升級。$/, "发现新版本 v$1（当前 v$2），请点击「立即更新」或「更新详情与设置」升级。"],
+        [/^正在下载 Lumina v([^（]+)（(\d+)%）…$/, "正在下載 Lumina v$1（$2%）…", /^正在下載 Lumina v([^（]+)（(\d+)%）…$/, "正在下载 Lumina v$1（$2%）…"],
+        [/^正在下载 Lumina v([^(]+) \((\d+)%\)$/, "正在下載 Lumina v$1 ($2%)", /^正在下載 Lumina v([^(]+) \((\d+)%\)$/, "正在下载 Lumina v$1 ($2%)"],
+        [/^正在校验并安装 Lumina v(.+)…$/, "正在校驗並安裝 Lumina v$1…", /^正在校驗並安裝 Lumina v(.+)…$/, "正在校验并安装 Lumina v$1…"],
+        [/^正在校验并替换插件文件（v(.+)）…$/, "正在校驗並替換外掛檔案（v$1）…", /^正在校驗並替換外掛檔案（v(.+)）…$/, "正在校验并替换插件文件（v$1）…"],
+        [/^已安装 Lumina v([^（]+)（当前运行 v([^）]+)），请重启 Emby 生效。$/, "已安裝 Lumina v$1（目前執行 v$2），請重啟 Emby 生效。", /^已安裝 Lumina v([^（]+)（目前執行 v([^）]+)），請重啟 Emby 生效。$/, "已安装 Lumina v$1（当前运行 v$2），请重启 Emby 生效。"],
+        [/^已安装 Lumina v([^，]+)，请重启 Emby 生效。$/, "已安裝 Lumina v$1，請重啟 Emby 生效。", /^已安裝 Lumina v([^，]+)，請重啟 Emby 生效。$/, "已安装 Lumina v$1，请重启 Emby 生效。"],
+        [/^已开始后台下载并安装 Lumina v(.+)。$/, "已開始背景下載並安裝 Lumina v$1。", /^已開始背景下載並安裝 Lumina v(.+)。$/, "已开始后台下载并安装 Lumina v$1。"],
+        [/^插件更新失败：(.+)$/, "外掛更新失敗：$1", /^外掛更新失敗：(.+)$/, "插件更新失败：$1"],
+        [/^更新说明（([^）]+)）：([\s\S]*)$/, "更新說明（$1）：$2", /^更新說明（([^）]+)）：([\s\S]*)$/, "更新说明（$1）：$2"]
     ];
 
     // Bidirectional dynamic rules for ·-separated metadata segments, tags, status lines & progress lines
@@ -552,7 +600,15 @@
         [/^AI 翻译第 (\d+\/\d+) 批(.*)$/, "AI 翻譯第 $1 批$2", /^AI 翻譯第 (\d+\/\d+) 批(.*)$/, "AI 翻译第 $1 批$2"],
         [/^写入译文字幕(.*)$/, "寫入譯文字幕$1", /^寫入譯文字幕(.*)$/, "写入译文字幕$1"],
         [/^(\d+\/\d+) 条(\s*\(\d+%)$/, "$1 條$2", /^(\d+\/\d+) 條(\s*\(\d+%)$/, "$1 条$2"],
-        [/^(\d+\/\d+) 条$/, "$1 筆", /^(\d+\/\d+) 筆$/, "$1 条"]
+        [/^(\d+\/\d+) 条$/, "$1 筆", /^(\d+\/\d+) 筆$/, "$1 条"],
+        [/^当前 v(.+)$/, "目前 v$1", /^目前 v(.+)$/, "当前 v$1"],
+        [/^当前版本 v(.+)$/, "目前版本 v$1", /^目前版本 v(.+)$/, "当前版本 v$1"],
+        [/^发现新版本 v(.+)$/, "發現新版本 v$1", /^發現新版本 v(.+)$/, "发现新版本 v$1"],
+        [/^正在下载 v([^(]+) \((\d+)%\)$/, "正在下載 v$1 ($2%)", /^正在下載 v([^(]+) \((\d+)%\)$/, "正在下载 v$1 ($2%)"],
+        [/^正在安装 v(.+)…$/, "正在安裝 v$1…", /^正在安裝 v(.+)…$/, "正在安装 v$1…"],
+        [/^已安装 v([^，]+)，待重启 Emby 生效$/, "已安裝 v$1，待重啟 Emby 生效", /^已安裝 v([^，]+)，待重啟 Emby 生效$/, "已安装 v$1，待重启 Emby 生效"],
+        [/^检查于 (.+)$/, "檢查於 $1", /^檢查於 (.+)$/, "检查于 $1"],
+        [/^检查或安装失败：(.+)$/, "檢查或安裝失敗：$1", /^檢查或安裝失敗：(.+)$/, "检查或安装失败：$1"]
     ];
 
     const TAB_LOCALIZE_NAMES = new Set([
@@ -793,8 +849,8 @@
             return "heading";
         }
         if (
-            el.matches(".itemTag, .tagItem, .listItemTag, .statusText, .editorDescription, .fieldDescription, .listItemBodyText.secondary, .listItemBodyText-secondary, .progressText, .progressDescription") ||
-            !!el.closest('.lumina-native-status, .statusItem, [data-id*="Status"], [data-id="StatusCard"], .lumina-native-progress, .progressItem, [data-id*="Progress"]')
+            el.matches(".itemTag, .tagItem, .listItemTag, .statusText, .editorDescription, .fieldDescription, .listItemBodyText.secondary, .listItemBodyText-secondary, .progressText, .progressDescription, .labelItem") ||
+            !!el.closest('.lumina-native-status, .statusItem, [data-id*="Status"], [data-id="StatusCard"], .lumina-native-progress, .progressItem, [data-id*="Progress"], [data-id="ReleaseNotesLabel"]')
         ) {
             return "meta";
         }
@@ -840,6 +896,8 @@
             ".sectionTitle",
             ".captionItem",
             ".listLabel",
+            ".labelItem",
+            "a",
             "label",
             "option",
             "button",
@@ -1738,23 +1796,27 @@
   flex:1 1 auto;
 }
 
-/* Subtle Scoped Polish for Lumina Native Modal Dialogs (SeriesEpisodesDialogView & EpisodeTranslateDialogView) */
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]){
+/* Subtle Scoped Polish for Lumina Native Modal Dialogs (SeriesEpisodesDialogView, EpisodeTranslateDialogView & PluginUpdateDialogView) */
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"],[data-id="EnableAutoUpdateCheck"],[data-data1="CheckUpdateInDialog"]){
   font-family:var(--lm-font);
   font-variant-numeric:tabular-nums;
 }
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]) .listItem{
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"],[data-id="EnableAutoUpdateCheck"],[data-data1="CheckUpdateInDialog"]) .listItem{
   gap:8px 10px;
 }
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]) .listItemBodyText.secondary,
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]) .listItemBodyText-secondary{
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"],[data-id="EnableAutoUpdateCheck"],[data-data1="CheckUpdateInDialog"]) .listItemBodyText.secondary,
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"],[data-id="EnableAutoUpdateCheck"],[data-data1="CheckUpdateInDialog"]) .listItemBodyText-secondary{
   white-space:normal;
   line-height:1.45;
 }
-:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"]) :where(.itemTag,.tagItem,.listItemTag){
+:where(.dialog,.formDialog):has([data-data1="TranslateSeriesFromDialog"],[data-data1="RefreshSeriesDialog"],[data-id="SelectedSourceLanguage"],[data-id="SelectedTrackKey"],[data-id="EnableAutoUpdateCheck"],[data-data1="CheckUpdateInDialog"]) :where(.itemTag,.tagItem,.listItemTag){
   border-radius:999px;
   white-space:nowrap;
   flex-shrink:0;
+}
+:where(.dialog,.formDialog):has([data-id="EnableAutoUpdateCheck"],[data-data1="CheckUpdateInDialog"]) :where([data-id="ReleaseNotesLabel"],.labelItem){
+  white-space:pre-line;
+  line-height:1.5;
 }
 
 /* ==================== GenericUI Settings Pages (1040px 2-Col Grid + Bounded Scroll + Sticky Save Bar) ==================== */
@@ -3013,19 +3075,24 @@ ${translatedHtml}
             toggleClassIfChanged(child, "lumina-native-field", kind === "field");
             toggleClassIfChanged(child, "lumina-native-actions", kind === "actions");
             toggleClassIfChanged(child, "lumina-native-status", kind === "status");
+            const isBannerStatus =
+                kind === "status" &&
+                (child.matches('[data-id="UpdateNoticeStatus"], [data-id="OperationFeedbackStatus"]') ||
+                    !!child.querySelector('[data-id="UpdateNoticeStatus"], [data-id="OperationFeedbackStatus"]'));
             const isFirstCap = kind === "caption" && !firstCaptionMarked && idx <= 2;
             toggleClassIfChanged(child, "lumina-first-section", isFirstCap);
             if (kind === "caption") firstCaptionMarked = true;
-            visibleEntries.push({ el: child, kind });
+            visibleEntries.push({ el: child, kind, fullWidth: isBannerStatus });
         });
 
-        // Group adjacent visible status cards (2-up or 3-up) and adjacent visible filter fields (2/3/4-up)
+        // Group adjacent visible status cards (2-up or 3-up) and adjacent visible filter fields (2/3/4-up);
+        // full-width banner notices (UpdateNoticeStatus / OperationFeedbackStatus) never split or merge into multi-col rows.
         let i = 0;
         while (i < visibleEntries.length) {
             const entry = visibleEntries[i];
-            if (entry.kind === "status" || entry.kind === "field") {
+            if ((entry.kind === "status" || entry.kind === "field") && !entry.fullWidth) {
                 let j = i + 1;
-                while (j < visibleEntries.length && visibleEntries[j].kind === entry.kind) {
+                while (j < visibleEntries.length && visibleEntries[j].kind === entry.kind && !visibleEntries[j].fullWidth) {
                     j++;
                 }
                 const run = visibleEntries.slice(i, j).map((x) => x.el);
@@ -3393,7 +3460,7 @@ ${translatedHtml}
         document.querySelectorAll(".dialog:not(.hide), .formDialog:not(.hide)").forEach((dlg) => {
             if (!isVisible(dlg)) return;
             const isLuminaDialog = !!dlg.querySelector(
-                '[data-data1="TranslateSeriesFromDialog"], [data-data1="RefreshSeriesDialog"], [data-id="SelectedSourceLanguage"], [data-id="SelectedTrackKey"]'
+                '[data-data1="TranslateSeriesFromDialog"], [data-data1="RefreshSeriesDialog"], [data-id="SelectedSourceLanguage"], [data-id="SelectedTrackKey"], [data-id="EnableAutoUpdateCheck"], [data-data1="CheckUpdateInDialog"]'
             );
             if (isLuminaDialog) {
                 localizeGenericUiContainer(dlg);

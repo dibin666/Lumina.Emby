@@ -142,6 +142,45 @@ namespace Lumina.Emby.Common
             ["dash.analyzedNoMarker"] = ("已解析（无片头片尾）", "已解析（無片頭片尾）"),
             ["dash.notAnalyzed"] = ("未解析", "未解析"),
 
+            // Dashboard & Plugin Update
+            ["dash.updateNotice"] = ("插件更新提示", "外掛更新提示"),
+            ["dash.updateCaption"] = ("版本与更新", "版本與更新"),
+            ["dash.pluginVersion"] = ("版本信息", "版本資訊"),
+            ["dash.btn.update"] = ("插件更新", "外掛更新"),
+            ["dash.btn.updateVersion"] = ("更新 v{0}", "更新 v{0}"),
+            ["dash.btn.updating"] = ("更新中…", "更新中…"),
+            ["dash.btn.pendingRestart"] = ("待重启生效", "待重啟生效"),
+            ["dash.btn.checkUpdate"] = ("检查更新", "檢查更新"),
+            ["dash.btn.installUpdate"] = ("立即更新", "立即更新"),
+            ["dash.btn.installUpdateConfirm"] = ("确认下载并安装最新版本的 Lumina 插件？安装完成后需重启 Emby 生效。", "確認下載並安裝最新版本的 Lumina 外掛？安裝完成後需重啟 Emby 生效。"),
+            ["dash.btn.installUpdateConfirmVer"] = ("确认下载并安装 Lumina v{0}？安装完成后需重启 Emby 生效。", "確認下載並安裝 Lumina v{0}？安裝完成後需重啟 Emby 生效。"),
+            ["dash.btn.updateSettings"] = ("更新详情与设置", "更新詳情與設定"),
+            ["dash.btn.restartEmby"] = ("重启 Emby", "重啟 Emby"),
+            ["dash.btn.restartEmbyConfirm"] = ("确认立即重启 Emby 服务器以应用新版本 Lumina 插件？当前正在播放的会话将会中断。", "確認立即重啟 Emby 伺服器以套用新版本 Lumina 外掛？目前正在播放的工作階段將會中斷。"),
+            ["dash.update.noticeAvailable"] = ("发现新版本 v{0}（当前 v{1}），请点击「立即更新」或「更新详情与设置」升级。", "發現新版本 v{0}（目前 v{1}），請點擊「立即更新」或「更新詳情與設定」升級。"),
+            ["dash.update.noticeDownloading"] = ("正在下载 Lumina v{0}（{1}%）…", "正在下載 Lumina v{0}（{1}%）…"),
+            ["dash.update.noticeInstalling"] = ("正在校验并安装 Lumina v{0}…", "正在校驗並安裝 Lumina v{0}…"),
+            ["dash.update.noticePendingRestart"] = ("已安装 Lumina v{0}（当前运行 v{1}），请重启 Emby 生效。", "已安裝 Lumina v{0}（目前執行 v{1}），請重啟 Emby 生效。"),
+            ["dash.update.noticeFailed"] = ("插件更新失败：{0}", "外掛更新失敗：{0}"),
+            ["dash.update.verPrefix"] = ("当前 v{0} · GitHub：dibin666/Lumina.Emby", "目前 v{0} · GitHub：dibin666/Lumina.Emby"),
+            ["dash.update.stateIdle"] = ("尚未检查更新", "尚未檢查更新"),
+            ["dash.update.stateChecking"] = ("正在检查更新…", "正在檢查更新…"),
+            ["dash.update.stateUpToDate"] = ("已是最新版本", "已是最新版本"),
+            ["dash.update.stateAvailable"] = ("发现新版本 v{0}", "發現新版本 v{0}"),
+            ["dash.update.stateDownloading"] = ("正在下载 v{0} ({1}%)", "正在下載 v{0} ({1}%)"),
+            ["dash.update.stateInstalling"] = ("正在安装 v{0}…", "正在安裝 v{0}…"),
+            ["dash.update.statePendingRestart"] = ("已安装 v{0}，待重启 Emby 生效", "已安裝 v{0}，待重啟 Emby 生效"),
+            ["dash.update.stateFailed"] = ("检查或安装失败：{0}", "檢查或安裝失敗：{0}"),
+            ["dash.update.checkedAt"] = ("检查于 {0}", "檢查於 {0}"),
+            ["dash.fb.updateNotReady"] = ("插件更新服务未就绪。", "外掛更新服務未就緒。"),
+            ["dash.fb.updateBusy"] = ("插件更新操作正在进行中，请稍候。", "外掛更新操作正在進行中，請稍候。"),
+            ["dash.fb.updateCheckStarted"] = ("已开始检查 GitHub Releases 更新，请稍候。", "已開始檢查 GitHub Releases 更新，請稍候。"),
+            ["dash.fb.updateInstallStarted"] = ("已开始后台下载并安装 Lumina v{0}。", "已開始背景下載並安裝 Lumina v{0}。"),
+            ["dash.fb.updateUpToDate"] = ("当前已是最新版本，无需更新。", "目前已是最新版本，無需更新。"),
+            ["dash.fb.updatePendingRestart"] = ("已安装 Lumina v{0}，请重启 Emby 生效。", "已安裝 Lumina v{0}，請重啟 Emby 生效。"),
+            ["dash.fb.restartRequested"] = ("已请求重启 Emby 服务器，请稍候重新连接。", "已請求重啟 Emby 伺服器，請稍候重新連線。"),
+            ["dash.fb.restartUnsupported"] = ("当前 Emby 运行环境不支持自动重启，请手动重启 Emby 服务以应用更新。", "目前 Emby 執行環境不支援自動重啟，請手動重啟 Emby 服務以套用更新。"),
+
             // Subtitle Settings
             ["sub.title"] = ("字幕翻译", "字幕翻譯"),
             ["sub.desc"] = ("配置大模型接口与字幕翻译规则。", "設定大模型介面與字幕翻譯規則。"),
@@ -584,6 +623,8 @@ namespace Lumina.Emby.Common
         public static string DashSeriesSearchDesc => LuminaLocalization.T("dash.seriesSearch.desc");
         public static string DashPageSize => LuminaLocalization.T("dash.pageSize");
         public static string DashSeriesList => LuminaLocalization.T("dash.seriesList");
+        public static string DashUpdateNotice => LuminaLocalization.T("dash.updateNotice");
+        public static string DashPluginVersion => LuminaLocalization.T("dash.pluginVersion");
 
         // Subtitle
         public static string SubEnable => LuminaLocalization.T("sub.enable");

@@ -112,7 +112,33 @@ namespace Lumina.Emby.Common
             ["userSub.itemSeriesHint"] = ("点击「选择单集」查看各集字幕并翻译", "點擊「選擇單集」檢視各集字幕並翻譯"),
             ["userSub.itemSeriesStats"] = ("文本字幕 {0} · 已译 {1} · 点击「选择单集」", "文字字幕 {0} · 已譯 {1} · 點擊「選擇單集」"),
             ["userSub.itemActiveTag"] = ("翻译中", "翻譯中"),
-            ["userSub.batchDetail"] = (" · {0}/{1} 批 · {2}/{3} 条", " · {0}/{1} 批 · {2}/{3} 條")
+            ["userSub.batchDetail"] = (" · {0}/{1} 批 · {2}/{3} 条", " · {0}/{1} 批 · {2}/{3} 條"),
+
+            // Plugin Update Dialog
+            ["updDlg.title"] = ("版本更新与设置", "版本更新與設定"),
+            ["updDlg.desc"] = ("检查并安装 GitHub Releases 插件更新，配置自动监测与加速代理。", "檢查並安裝 GitHub Releases 外掛更新，設定自動監測與加速代理。"),
+            ["updDlg.okCaption"] = ("保存设置", "儲存設定"),
+            ["updDlg.statusLabel"] = ("更新状态", "更新狀態"),
+            ["updDlg.downloadProgress"] = ("下载进度", "下載進度"),
+            ["updDlg.feedbackLabel"] = ("操作结果", "操作結果"),
+            ["updDlg.repoLink"] = ("GitHub 仓库：dibin666/Lumina.Emby（打开发布页）", "GitHub 倉庫：dibin666/Lumina.Emby（開啟發佈頁）"),
+            ["updDlg.releaseNotesHeader"] = ("更新说明（{0}）：", "更新說明（{0}）："),
+            ["updDlg.btn.check"] = ("立即检查更新", "立即檢查更新"),
+            ["updDlg.btn.install"] = ("下载并安装更新", "下載並安裝更新"),
+            ["updDlg.btn.restart"] = ("立即重启 Emby", "立即重啟 Emby"),
+            ["updDlg.settingsCaption"] = ("更新设置", "更新設定"),
+            ["updDlg.enableAutoCheck"] = ("自动监测 GitHub 更新", "自動監測 GitHub 更新"),
+            ["updDlg.enableAutoCheck.desc"] = ("启动后及每 12 小时自动检查 dibin666/Lumina.Emby 新版本。", "啟動後及每 12 小時自動檢查 dibin666/Lumina.Emby 新版本。"),
+            ["updDlg.autoInstall"] = ("发现新版本后自动下载安装", "發現新版本後自動下載安裝"),
+            ["updDlg.autoInstall.desc"] = ("后台校验并替换插件文件，仍需重启 Emby 生效。", "背景校驗並替換外掛檔案，仍需重啟 Emby 生效。"),
+            ["updDlg.proxyUrl"] = ("GitHub 加速代理（可选）", "GitHub 加速代理（可選）"),
+            ["updDlg.proxyUrl.desc"] = ("留空直连；如网络受限可填写 https://gh-proxy.com/ 等前缀或含 {url} 模板。", "留空直連；如網路受限可填寫 https://gh-proxy.com/ 等前綴或含 {url} 範本。"),
+            ["updDlg.progressDownloading"] = ("正在下载 Lumina v{0} ({1}%)", "正在下載 Lumina v{0} ({1}%)"),
+            ["updDlg.progressInstalling"] = ("正在校验并替换插件文件（v{0}）…", "正在校驗並替換外掛檔案（v{0}）…"),
+            ["updDlg.statusCurrent"] = ("当前版本 v{0}", "目前版本 v{0}"),
+            ["updDlg.statusLatest"] = ("最新版本 v{0}", "最新版本 v{0}"),
+            ["updDlg.saved"] = ("更新设置已保存。", "更新設定已儲存。"),
+            ["updDlg.err.invalidProxy"] = ("GitHub 加速代理地址无效，请填写有效的 http:// 或 https:// 地址，或留空直连。", "GitHub 加速代理位址無效，請填寫有效的 http:// 或 https:// 位址，或留空直連。")
         };
 
         public static string T(string key) => T(key, LuminaLocalization.GetCurrentLanguage());
@@ -185,5 +211,16 @@ namespace Lumina.Emby.Common
         public static string UserSubSearchKeyword => NativeUiLocalization.T("userSub.searchKeyword");
         public static string UserSubSearchKeywordDesc => NativeUiLocalization.T("userSub.searchKeyword.desc");
         public static string UserSubResultsListLabel => NativeUiLocalization.T("userSub.resultsListLabel");
+
+        // Plugin Update Dialog
+        public static string UpdStatusLabel => NativeUiLocalization.T("updDlg.statusLabel");
+        public static string UpdDownloadProgress => NativeUiLocalization.T("updDlg.downloadProgress");
+        public static string UpdFeedbackLabel => NativeUiLocalization.T("updDlg.feedbackLabel");
+        public static string UpdEnableAutoCheck => NativeUiLocalization.T("updDlg.enableAutoCheck");
+        public static string UpdEnableAutoCheckDesc => NativeUiLocalization.T("updDlg.enableAutoCheck.desc");
+        public static string UpdAutoInstall => NativeUiLocalization.T("updDlg.autoInstall");
+        public static string UpdAutoInstallDesc => NativeUiLocalization.T("updDlg.autoInstall.desc");
+        public static string UpdProxyUrl => NativeUiLocalization.T("updDlg.proxyUrl");
+        public static string UpdProxyUrlDesc => NativeUiLocalization.T("updDlg.proxyUrl.desc");
     }
 }

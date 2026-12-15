@@ -25,6 +25,12 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public bool HasOperationFeedback { get; set; }
 
+        [Browsable(false)]
+        public bool HasUpdateNotice { get; set; }
+
+        [Browsable(false)]
+        public bool CanRestartForUpdate { get; set; }
+
         [DisplayNameL(nameof(LuminaStrings.DashIntroStatus), typeof(LuminaStrings))]
         public StatusItem DetectionStatus { get; set; } = new(LuminaLocalization.T("dash.introStatus"), LuminaLocalization.T("dash.idle"), ItemStatus.None);
 
@@ -33,6 +39,10 @@ namespace Lumina.Emby.Configuration
 
         [DisplayNameL(nameof(LuminaStrings.DashSearchStatus), typeof(LuminaStrings))]
         public StatusItem SearchIndexStatus { get; set; } = new(LuminaLocalization.T("dash.searchStatus"), LuminaLocalization.T("dash.ready"), ItemStatus.Succeeded);
+
+        [DisplayNameL(nameof(LuminaStrings.DashUpdateNotice), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(HasUpdateNotice), SimpleCondition.IsTrue)]
+        public StatusItem UpdateNoticeStatus { get; set; } = new(LuminaLocalization.T("dash.updateNotice"), string.Empty, ItemStatus.None);
 
         [DisplayNameL(nameof(LuminaStrings.DashOverallProgress), typeof(LuminaStrings))]
         [VisibleCondition(nameof(ShowOverallProgress), SimpleCondition.IsTrue)]
@@ -82,6 +92,13 @@ namespace Lumina.Emby.Configuration
         {
             Icon = IconNames.refresh,
             CommandId = "RefreshDashboard",
+            IsEnabled = true
+        };
+
+        public ButtonItem OpenUpdateDialogButton { get; set; } = new(LuminaLocalization.T("dash.btn.update"))
+        {
+            Icon = IconNames.system_update,
+            CommandId = "OpenUpdateDialog",
             IsEnabled = true
         };
 
@@ -160,6 +177,48 @@ namespace Lumina.Emby.Configuration
 
         [DisplayNameL(nameof(LuminaStrings.DashSeriesList), typeof(LuminaStrings))]
         public GenericItemList SeriesProgressList { get; set; } = new();
+
+        public SpacerItem Spacer3 { get; set; } = new(SpacerSize.Small);
+
+        public CaptionItem UpdateCaption { get; set; } = new(LuminaLocalization.T("dash.updateCaption"))
+        {
+            Icon = IconNames.system_update
+        };
+
+        [DisplayNameL(nameof(LuminaStrings.DashPluginVersion), typeof(LuminaStrings))]
+        public StatusItem PluginVersionStatus { get; set; } = new(LuminaLocalization.T("dash.pluginVersion"), string.Empty, ItemStatus.None);
+
+        public ButtonItem CheckUpdateButton { get; set; } = new(LuminaLocalization.T("dash.btn.checkUpdate"))
+        {
+            Icon = IconNames.update,
+            CommandId = "CheckPluginUpdate",
+            IsEnabled = true
+        };
+
+        public ButtonItem InstallUpdateButton { get; set; } = new(LuminaLocalization.T("dash.btn.installUpdate"))
+        {
+            Icon = IconNames.cloud_download,
+            CommandId = "InstallPluginUpdate",
+            ConfirmationPrompt = LuminaLocalization.T("dash.btn.installUpdateConfirm"),
+            IsEnabled = false
+        };
+
+        public ButtonItem OpenUpdateSettingsButton { get; set; } = new(LuminaLocalization.T("dash.btn.updateSettings"))
+        {
+            Icon = IconNames.settings,
+            CommandId = "OpenUpdateSettings",
+            IsEnabled = true
+        };
+
+        [VisibleCondition(nameof(CanRestartForUpdate), SimpleCondition.IsTrue)]
+        public ButtonItem RestartEmbyButton { get; set; } = new(LuminaLocalization.T("dash.btn.restartEmby"))
+        {
+            Icon = IconNames.restart_alt,
+            CommandId = "RestartEmbyServer",
+            ConfirmationPrompt = LuminaLocalization.T("dash.btn.restartEmbyConfirm"),
+            IsEnabled = false,
+            IsVisible = false
+        };
 
         public static List<EditorSelectOption> BuildSeriesPageSizeOptions(LuminaLanguage? language = null)
         {

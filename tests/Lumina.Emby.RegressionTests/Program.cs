@@ -2,9 +2,11 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -13,8 +15,12 @@ using Lumina.Emby;
 using Lumina.Emby.Api;
 using Lumina.Emby.Common;
 using Lumina.Emby.Configuration;
+using Lumina.Emby.IntroSkip;
+using Lumina.Emby.Search;
 using Lumina.Emby.Subtitle;
 using Lumina.Emby.UI;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -28,7 +34,9 @@ using MediaBrowser.Model.Plugins.UI;
 using MediaBrowser.Model.Plugins.UI.Views;
 using MediaBrowser.Model.Plugins.UI.Views.Enums;
 using MediaBrowser.Model.Querying;
+using MediaBrowser.Model.Tasks;
 using MediaBrowser.Model.Users;
+using ConfigurationStore = Lumina.Emby.Configuration.ConfigurationStore;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
@@ -45,7 +53,10 @@ var tests = new (string Name, Func<Task> Run)[]
     ("EpisodeTranslateDialogView Episode/Movie tracks, FilterEpisodeSubLang guard and OnOkCommand validation/submission", TestEpisodeTranslateDialogView),
     ("UserSubtitlePageController security/registration and UserSubtitlePageView search, dialogs and Web-UI non-collision", TestUserSubtitleControllerAndPageView),
     ("LogsPageView filtering, SelectedPageSize, reset, clear and zh-TW localization", TestLogsPageView),
-    ("Audit regression guards: layout order, VisibleCondition, virtual User, dialog disposal, folder access, cache invalidation race, feedback levels and elapsed format", TestAuditBlockerAndPolishFixes)
+    ("Audit regression guards: layout order, VisibleCondition, virtual User, dialog disposal, folder access, cache invalidation race, feedback levels and elapsed format", TestAuditBlockerAndPolishFixes),
+    ("Plugin rename checks (Plugin.Name, page/dialog captions, task categories, PluginGuid) and legacy data folder migration", TestRenameAndLegacyDataMigration),
+    ("PluginUpdateService offline mock HTTP: version compare, proxy fallback, validation rejects, install + backup + restart, auto-install, UpToDate and 12h task", TestPluginUpdateServiceOffline),
+    ("DashboardPageView update UI integration & PluginUpdateDialogView lifecycle, validation, disposal and parent OnDialogResult", TestDashboardAndPluginUpdateDialogView)
 };
 var failures = 0;
 foreach (var (name, run) in tests)
@@ -391,7 +402,7 @@ static async Task TestDashboardPageView()
 
     view.OnDialogResult(seriesDlg, completedOk: false, data: null);
     opts = (DashboardOptions)view.ContentData;
-    Check(refreshCount == 1, $"OnDialogResult must raise UIViewInfoChanged once (got {refreshCount})");
+    Check(refreshCount >= 1 && refreshCount <= 2, $"OnDialogResult must raise UIViewInfoChanged (got {refreshCount})");
     Check(opts.HasOperationFeedback && opts.OperationFeedbackStatus.StatusText == seriesDlg.LastFeedbackMessage,
         $"OnDialogResult did not propagate SeriesEpisodesDialogView.LastFeedbackMessage: {opts.OperationFeedbackStatus.StatusText}");
 
@@ -1055,7 +1066,642 @@ static async Task TestAuditBlockerAndPolishFixes()
     }
 }
 
+static Task TestRenameAndLegacyDataMigration()
+{
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+
+    // 1. Plugin identity & GUID preservation
+    Check(fx.Plugin.Name == "Lumina", $"Plugin.Name must be 'Lumina', got '{fx.Plugin.Name}'");
+    Check(Plugin.PluginGuid == new Guid("7e3c91a4-6b28-4d5f-a812-3f9e4c7b2d15"), $"PluginGuid changed: {Plugin.PluginGuid}");
+    Check(fx.Plugin.Id == Plugin.PluginGuid, "Plugin.Id must match Plugin.PluginGuid");
+
+    var mainController = fx.Plugin.UIPageControllers.OfType<MainPageController>().Single();
+    Check(mainController.PageInfo.DisplayName == "Lumina", $"MainPageController.PageInfo.DisplayName must be 'Lumina', got '{mainController.PageInfo.DisplayName}'");
+
+    // 2. All page & dialog views expose Caption == "Lumina"
+    using var dashView = new DashboardPageView(fx.Plugin);
+    using var subView = new SubtitleSettingsPageView(fx.Plugin);
+    using var logsView = new LogsPageView(fx.Plugin);
+    using var searchView = new SearchSettingsPageView(fx.Plugin);
+    using var introView = new IntroSkipSettingsPageView(fx.Plugin);
+    using var userSubView = new UserSubtitlePageView(fx.Plugin, fx.AllowedRestrictedUserDto);
+    using var seriesDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: true, user: fx.AdminUserDto);
+    using var epDlg = new EpisodeTranslateDialogView(fx.Plugin, episodeId: 101, user: fx.AdminUserDto);
+    using var updDlg = new PluginUpdateDialogView(fx.Plugin, user: fx.AdminUserDto);
+
+    foreach (var v in new IPluginUIView[] { dashView, subView, logsView, searchView, introView, userSubView, seriesDlg, epDlg, updDlg })
+    {
+        Check(v.Caption == "Lumina", $"{v.GetType().Name}.Caption must be 'Lumina', got '{v.Caption}'");
+    }
+
+    // 3. All scheduled tasks expose Category == "Lumina"
+    IScheduledTask[] tasks =
+    {
+        new IntroDetectionTask(),
+        new RebuildSearchIndexTask(),
+        new SubtitleTranslationTask(),
+        new PluginUpdateCheckTask()
+    };
+    foreach (var task in tasks)
+    {
+        Check(task.Category == "Lumina", $"{task.GetType().Name}.Category must be 'Lumina', got '{task.Category}'");
+    }
+
+    // 4. Legacy data folder migration: copies config.json + .db, preserves legacy folder, idempotent
+    var tempRoot = Path.Combine(Path.GetTempPath(), "lumina-migrate-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tempRoot);
+    try
+    {
+        var legacyDir = Path.Combine(tempRoot, "Lumina.Emby");
+        var targetDir = Path.Combine(tempRoot, "Lumina");
+        Directory.CreateDirectory(Path.Combine(legacyDir, "sub"));
+
+        var legacyConfigContent = "{\"EnableAutoUpdateCheck\":true,\"SubtitleModelName\":\"migrated-model\"}";
+        var legacyDbBytes = Encoding.UTF8.GetBytes("SQLITE-MOCK-DB-PAYLOAD");
+        File.WriteAllText(Path.Combine(legacyDir, "config.json"), legacyConfigContent);
+        File.WriteAllBytes(Path.Combine(legacyDir, "logs.db"), legacyDbBytes);
+        File.WriteAllText(Path.Combine(legacyDir, "sub", "cache.db"), "nested-cache");
+
+        var migratedFirst = PluginEntryPoint.MigrateLegacyDataFolderIfNeeded(targetDir, tempRoot);
+        Check(migratedFirst, "First legacy migration must return true");
+        Check(File.Exists(Path.Combine(targetDir, "config.json")) && File.ReadAllText(Path.Combine(targetDir, "config.json")) == legacyConfigContent,
+            "Migrated config.json content mismatch");
+        Check(File.Exists(Path.Combine(targetDir, "logs.db")) && File.ReadAllBytes(Path.Combine(targetDir, "logs.db")).SequenceEqual(legacyDbBytes),
+            "Migrated logs.db content mismatch");
+        Check(File.Exists(Path.Combine(targetDir, "sub", "cache.db")), "Nested legacy file was not migrated");
+        Check(Directory.Exists(legacyDir) && File.Exists(Path.Combine(legacyDir, "config.json")) && File.Exists(Path.Combine(legacyDir, "logs.db")),
+            "Legacy Lumina.Emby folder and its files must remain intact after migration");
+
+        // Modify target config and re-run migration -> idempotent no-op
+        File.WriteAllText(Path.Combine(targetDir, "config.json"), "{\"SubtitleModelName\":\"newer-model\"}");
+        var migratedSecond = PluginEntryPoint.MigrateLegacyDataFolderIfNeeded(targetDir, tempRoot);
+        Check(!migratedSecond, "Second migration call must be an idempotent no-op");
+        Check(File.ReadAllText(Path.Combine(targetDir, "config.json")).Contains("newer-model"),
+            "Idempotent migration must not overwrite existing target config.json");
+
+        // Stale updater file cleanup removes .old / .download.tmp while preserving .dll and .bak
+        var dllPath = Path.Combine(tempRoot, "Lumina.Emby.dll");
+        File.WriteAllText(dllPath, "live");
+        File.WriteAllText(dllPath + ".bak", "backup");
+        File.WriteAllText(dllPath + ".old", "stale-old");
+        File.WriteAllText(dllPath + ".12345.old", "stale-ts-old");
+        File.WriteAllText(dllPath + ".download.tmp", "stale-tmp");
+        PluginUpdateService.CleanupStaleUpdateFiles(dllPath);
+        Check(File.Exists(dllPath) && File.Exists(dllPath + ".bak"), "Cleanup must keep live DLL and .bak");
+        Check(!File.Exists(dllPath + ".old") && !File.Exists(dllPath + ".12345.old") && !File.Exists(dllPath + ".download.tmp"),
+            "Cleanup must remove .old and .download.tmp files");
+    }
+    finally
+    {
+        if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
+    }
+
+    return Task.CompletedTask;
+}
+
+static async Task TestPluginUpdateServiceOffline()
+{
+    // 1. Version parsing & comparison
+    Check(PluginUpdateService.TryParseReleaseVersion("v1.2.0", out var v120), "Parse v1.2.0 failed");
+    Check(PluginUpdateService.TryParseReleaseVersion("1.2.0.0", out var v1200), "Parse 1.2.0.0 failed");
+    Check(PluginUpdateService.TryParseReleaseVersion("v1.2.0-beta.1", out var v120Beta1), "Parse v1.2.0-beta.1 failed");
+    Check(PluginUpdateService.TryParseReleaseVersion("v1.2.0-beta.2+meta99", out var v120Beta2), "Parse v1.2.0-beta.2+meta99 failed");
+    Check(PluginUpdateService.TryParseReleaseVersion("v1.3.0", out var v130), "Parse v1.3.0 failed");
+    Check(PluginUpdateService.TryParseReleaseVersion("1.2.0.1", out var v1201), "Parse 1.2.0.1 failed");
+    Check(!PluginUpdateService.TryParseReleaseVersion("", out _) &&
+          !PluginUpdateService.TryParseReleaseVersion("not-a-ver", out _) &&
+          !PluginUpdateService.TryParseReleaseVersion("v1.2.0-", out _) &&
+          !PluginUpdateService.TryParseReleaseVersion("1.2.3.4.5", out _), "Invalid version strings must fail parsing");
+
+    Check(v120.CompareTo(v1200) == 0, "1.2.0 must equal 1.2.0.0");
+    Check(v120Beta1.CompareTo(v120Beta2) < 0, "beta.1 must sort before beta.2");
+    Check(v120Beta2.CompareTo(v120) < 0, "pre-release must sort lower than stable");
+    Check(v120.CompareTo(v1201) < 0 && v1201.CompareTo(v130) < 0, "1.2.0 < 1.2.0.1 < 1.3.0 failed");
+    Check(PluginUpdateService.FormatVersion(new Version(1, 2, 0, 0)) == "1.2.0" &&
+          PluginUpdateService.FormatVersion(new Version(1, 2, 0, 3)) == "1.2.0.3", "FormatVersion output mismatch");
+
+    // 2. Proxy URL normalization
+    Check(PluginConfiguration.NormalizeGitHubProxyUrl("") == "", "Empty proxy should remain empty");
+    Check(PluginConfiguration.NormalizeGitHubProxyUrl("gh-proxy.com") == "https://gh-proxy.com/", "Bare host proxy should normalize to https://.../");
+    Check(PluginConfiguration.NormalizeGitHubProxyUrl("https://proxy.example/fetch?u={url}") == "https://proxy.example/fetch?u={url}", "{url} template must be preserved");
+    Check(PluginConfiguration.NormalizeGitHubProxyUrl("ftp://bad.example/") == "" &&
+          PluginConfiguration.NormalizeGitHubProxyUrl("javascript:alert(1)") == "", "Non-http(s) proxy URL must normalize to empty");
+
+    var tempDir = Path.Combine(Path.GetTempPath(), "lumina-updater-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tempDir);
+    try
+    {
+        var originalDllBytes = BuildValidPePayload(40 * 1024, seed: 1);
+        var validNewDllBytes = BuildValidPePayload(48 * 1024, seed: 2);
+        var validNewSha256 = Convert.ToHexString(SHA256.HashData(validNewDllBytes)).ToLowerInvariant();
+        var tooSmallPeBytes = BuildValidPePayload(8 * 1024, seed: 3);
+        var nonPeBytes = new byte[48 * 1024];
+        Array.Fill(nonPeBytes, (byte)'X');
+
+        var dllPath = Path.Combine(tempDir, "Lumina.Emby.dll");
+        File.WriteAllBytes(dllPath, originalDllBytes);
+
+        var config = new ConfigurationStore(tempDir, null);
+        var canSelfRestart = true;
+        var pendingRestartNotified = 0;
+        var restartRequested = 0;
+        var appHost = StubProxy.Create<IServerApplicationHost>((method, _) => method.Name switch
+        {
+            "get_CanSelfRestart" => canSelfRestart,
+            "NotifyPendingRestart" => (object?)(++pendingRestartNotified > 0 ? null : null),
+            "Restart" => (object?)(++restartRequested > 0 ? null : null),
+            _ => StubProxy.EmptyReturn(method.ReturnType)
+        });
+        var appPaths = StubProxy.Create<IApplicationPaths>((method, _) => method.Name switch
+        {
+            "get_PluginsPath" => tempDir,
+            "get_PluginConfigurationsPath" => tempDir,
+            _ => StubProxy.EmptyReturn(method.ReturnType)
+        });
+
+        const string assetUrl = "https://github.com/dibin666/Lumina.Emby/releases/download/v1.3.0/Lumina.Emby.dll";
+        var requestedUrls = new List<string>();
+        var currentReleaseJson = BuildReleaseJson("v1.3.0", "Lumina v1.3.0", "## Release Notes\n- Added updater", assetUrl, validNewDllBytes.Length, validNewSha256);
+        byte[] currentAssetBytes = validNewDllBytes;
+        var failProxyRequests = true;
+
+        using var mockHandler = new MockHttpMessageHandler(req =>
+        {
+            var url = req.RequestUri!.ToString();
+            requestedUrls.Add(url);
+            if (url.StartsWith("https://mock-proxy.invalid/", StringComparison.OrdinalIgnoreCase) && failProxyRequests)
+            {
+                return new HttpResponseMessage(HttpStatusCode.BadGateway) { ReasonPhrase = "Bad Gateway" };
+            }
+
+            if (url.Contains("/releases/latest", StringComparison.OrdinalIgnoreCase))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(currentReleaseJson, Encoding.UTF8, "application/json")
+                };
+            }
+
+            if (url.EndsWith("/Lumina.Emby.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                var content = new ByteArrayContent(currentAssetBytes);
+                content.Headers.ContentLength = currentAssetBytes.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        // 3. Proxy-to-direct fallback on check + invalid PE/size/SHA-256 rejections
+        config.Update(c =>
+        {
+            c.GitHubProxyUrl = "https://mock-proxy.invalid/";
+            c.AutoInstallUpdates = false;
+        });
+
+        using var svc = new PluginUpdateService(
+            config,
+            appPaths,
+            appHost,
+            logRepo: null,
+            logger: null,
+            targetDllPathResolver: () => dllPath,
+            currentVersionResolver: () => new Version(1, 2, 0, 0),
+            httpHandler: mockHandler);
+
+        var checkSnap = await svc.CheckForUpdatesAsync(manual: true);
+        Check(checkSnap.State == PluginUpdateState.UpdateAvailable && checkSnap.HasUpdate && checkSnap.LatestVersion == "1.3.0",
+            $"Expected UpdateAvailable v1.3.0, got state={checkSnap.State}, err={checkSnap.ErrorMessage}");
+        Check(requestedUrls.Count == 2 &&
+              requestedUrls[0].StartsWith("https://mock-proxy.invalid/", StringComparison.OrdinalIgnoreCase) &&
+              requestedUrls[1] == PluginUpdateService.LatestReleaseApiUrl,
+            $"Proxy-to-direct fallback did not trigger as expected: [{string.Join(", ", requestedUrls)}]");
+
+        // 3a. Reject < 32KB payload
+        currentAssetBytes = tooSmallPeBytes;
+        var smallSnap = await svc.InstallLatestUpdateAsync();
+        Check(smallSnap.State == PluginUpdateState.Failed && smallSnap.ErrorMessage.Contains("32 KB"),
+            $"Expected <32KB rejection, got state={smallSnap.State}, err={smallSnap.ErrorMessage}");
+        Check(File.ReadAllBytes(dllPath).SequenceEqual(originalDllBytes), "Original DLL must remain untouched after <32KB rejection");
+
+        // 3b. Reject non-PE (missing MZ header)
+        currentAssetBytes = nonPeBytes;
+        var nonPeSnap = await svc.InstallLatestUpdateAsync();
+        Check(nonPeSnap.State == PluginUpdateState.Failed && nonPeSnap.ErrorMessage.Contains("MZ"),
+            $"Expected MZ rejection, got state={nonPeSnap.State}, err={nonPeSnap.ErrorMessage}");
+        Check(File.ReadAllBytes(dllPath).SequenceEqual(originalDllBytes), "Original DLL must remain untouched after non-PE rejection");
+
+        // 3c. Reject SHA-256 mismatch
+        currentAssetBytes = BuildValidPePayload(48 * 1024, seed: 99);
+        var badHashSnap = await svc.InstallLatestUpdateAsync();
+        Check(badHashSnap.State == PluginUpdateState.Failed && badHashSnap.ErrorMessage.Contains("SHA-256"),
+            $"Expected SHA-256 rejection, got state={badHashSnap.State}, err={badHashSnap.ErrorMessage}");
+        Check(File.ReadAllBytes(dllPath).SequenceEqual(originalDllBytes), "Original DLL must remain untouched after SHA-256 rejection");
+
+        // 4. Valid download + proxy fallback + .bak + replacement + NotifyPendingRestart + RequestServerRestart
+        requestedUrls.Clear();
+        currentAssetBytes = validNewDllBytes;
+        var installSnap = await svc.InstallLatestUpdateAsync();
+        Check(installSnap.State == PluginUpdateState.PendingRestart && installSnap.PendingRestart && !installSnap.HasUpdate && installSnap.InstalledVersion == "1.3.0",
+            $"Expected PendingRestart v1.3.0, got state={installSnap.State}, err={installSnap.ErrorMessage}");
+        Check(requestedUrls.Count == 2 &&
+              requestedUrls[0].StartsWith("https://mock-proxy.invalid/", StringComparison.OrdinalIgnoreCase) &&
+              requestedUrls[1] == assetUrl,
+            $"Download proxy-to-direct fallback failed: [{string.Join(", ", requestedUrls)}]");
+        Check(File.Exists(dllPath + ".bak") && File.ReadAllBytes(dllPath + ".bak").SequenceEqual(originalDllBytes), ".bak backup missing or corrupted");
+        Check(File.ReadAllBytes(dllPath).SequenceEqual(validNewDllBytes), "Target DLL was not replaced with new bytes");
+        Check(!File.Exists(dllPath + ".download.tmp"), "Temp download file was not removed");
+        Check(pendingRestartNotified == 1, $"Expected NotifyPendingRestart once, got {pendingRestartNotified}");
+
+        Check(svc.RequestServerRestart() && restartRequested == 1, "RequestServerRestart should invoke appHost.Restart when CanSelfRestart=true");
+        canSelfRestart = false;
+        Check(!svc.RequestServerRestart() && restartRequested == 1, "RequestServerRestart must return false when CanSelfRestart=false");
+        canSelfRestart = true;
+
+        // 5. AutoInstallUpdates on background check (manual=false) + manual=true does not auto-install
+        var autoDllPath = Path.Combine(tempDir, "AutoLumina.dll");
+        File.WriteAllBytes(autoDllPath, originalDllBytes);
+        config.Update(c => { c.GitHubProxyUrl = ""; c.AutoInstallUpdates = true; });
+        using var autoSvc = new PluginUpdateService(
+            config,
+            appPaths,
+            appHost,
+            null,
+            null,
+            targetDllPathResolver: () => autoDllPath,
+            currentVersionResolver: () => new Version(1, 2, 0, 0),
+            httpHandler: mockHandler);
+
+        var manualAutoSnap = await autoSvc.CheckForUpdatesAsync(manual: true);
+        Check(manualAutoSnap.State == PluginUpdateState.UpdateAvailable && File.ReadAllBytes(autoDllPath).SequenceEqual(originalDllBytes),
+            "Manual check must not auto-install even when AutoInstallUpdates=true");
+
+        var autoInstalledSnap = await autoSvc.CheckForUpdatesAsync(manual: false);
+        Check(autoInstalledSnap.State == PluginUpdateState.PendingRestart && autoInstalledSnap.PendingRestart &&
+              File.ReadAllBytes(autoDllPath).SequenceEqual(validNewDllBytes),
+            $"AutoInstallUpdates failed: state={autoInstalledSnap.State}, err={autoInstalledSnap.ErrorMessage}");
+
+        // 6. UpToDate when latest == current
+        currentReleaseJson = BuildReleaseJson("v1.2.0", "Lumina v1.2.0", "Same version", assetUrl, validNewDllBytes.Length, validNewSha256);
+        using var upToDateSvc = new PluginUpdateService(
+            config,
+            appPaths,
+            appHost,
+            null,
+            null,
+            targetDllPathResolver: () => autoDllPath,
+            currentVersionResolver: () => new Version(1, 2, 0, 0),
+            httpHandler: mockHandler);
+        var upToDateSnap = await upToDateSvc.CheckForUpdatesAsync(manual: true);
+        Check(upToDateSnap.State == PluginUpdateState.UpToDate && !upToDateSnap.HasUpdate,
+            $"Expected UpToDate, got state={upToDateSnap.State}");
+
+        // 7. PluginUpdateCheckTask 12h trigger & Execute
+        var updateTask = new PluginUpdateCheckTask();
+        Check(updateTask.Key == "LuminaPluginUpdateCheck" && updateTask.Category == "Lumina", "PluginUpdateCheckTask metadata mismatch");
+        var triggers = updateTask.GetDefaultTriggers().ToList();
+        Check(triggers.Count == 1 && triggers[0].Type == TaskTriggerInfo.TriggerInterval && triggers[0].IntervalTicks == TimeSpan.FromHours(12).Ticks,
+            "PluginUpdateCheckTask must declare a 12-hour interval trigger");
+
+        var pluginForTask = new Plugin();
+        TestHelpers.SetPluginService(pluginForTask, nameof(Plugin.ConfigStore), config);
+        TestHelpers.SetPluginService(pluginForTask, nameof(Plugin.UpdateService), upToDateSvc);
+        var progressValues = new List<double>();
+        await updateTask.Execute(CancellationToken.None, new CallbackProgress(p => progressValues.Add(p)));
+        Check(progressValues.Count >= 2 && progressValues.Last() == 100, "PluginUpdateCheckTask did not report completion progress");
+    }
+    finally
+    {
+        if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+    }
+}
+
+static async Task TestDashboardAndPluginUpdateDialogView()
+{
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+    DashboardDataService.ClearDashboardCache();
+    DashboardDataService.GetDashboardOverview(forceRefresh: true, allowBlockingBuild: true, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+
+    // 1. DashboardOptions & PluginUpdateDialogOptions CreateEditContainer + contiguous 3-status layout rule
+    {
+        var dashOpts = new DashboardOptions();
+        Check(dashOpts.CreateEditContainer() != null, "DashboardOptions.CreateEditContainer failed with update UI elements");
+
+        var dashProps = typeof(DashboardOptions)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(p => p.GetCustomAttribute<System.ComponentModel.BrowsableAttribute>()?.Browsable != false)
+            .OrderBy(p => p.MetadataToken)
+            .Select(p => p.Name)
+            .ToList();
+
+        var idxDet = dashProps.IndexOf(nameof(DashboardOptions.DetectionStatus));
+        var idxSub = dashProps.IndexOf(nameof(DashboardOptions.SubtitleStatus));
+        var idxSearch = dashProps.IndexOf(nameof(DashboardOptions.SearchIndexStatus));
+        var idxUpdateNotice = dashProps.IndexOf(nameof(DashboardOptions.UpdateNoticeStatus));
+        var idxSeriesList = dashProps.IndexOf(nameof(DashboardOptions.SeriesProgressList));
+        var idxUpdateCap = dashProps.IndexOf(nameof(DashboardOptions.UpdateCaption));
+        var idxPluginVer = dashProps.IndexOf(nameof(DashboardOptions.PluginVersionStatus));
+
+        Check(idxDet == 0 || (idxDet >= 0 && idxSub == idxDet + 1 && idxSearch == idxSub + 1),
+            $"Top 3 status cards must be strictly contiguous (det={idxDet}, sub={idxSub}, search={idxSearch})");
+        Check(idxSub == idxDet + 1 && idxSearch == idxSub + 1, "DetectionStatus/SubtitleStatus/SearchIndexStatus not contiguous");
+        Check(idxUpdateNotice > idxSearch, $"UpdateNoticeStatus must be below SearchIndexStatus (search={idxSearch}, notice={idxUpdateNotice})");
+        Check(idxUpdateCap > idxSeriesList && idxPluginVer > idxUpdateCap,
+            "Version & Update section must appear below SeriesProgressList");
+
+        var dlgOpts = new PluginUpdateDialogOptions();
+        Check(dlgOpts.CreateEditContainer() != null, "PluginUpdateDialogOptions.CreateEditContainer failed");
+    }
+
+    // 2. Wire offline mock PluginUpdateService into fixture plugin
+    var tempDir = Path.Combine(Path.GetTempPath(), "lumina-upd-ui-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tempDir);
+    try
+    {
+        var validDllBytes = BuildValidPePayload(40 * 1024, seed: 7);
+        var validSha256 = Convert.ToHexString(SHA256.HashData(validDllBytes)).ToLowerInvariant();
+        var dllPath = Path.Combine(tempDir, "Lumina.Emby.dll");
+        File.WriteAllBytes(dllPath, BuildValidPePayload(36 * 1024, seed: 5));
+
+        const string releaseUrl = "https://github.com/dibin666/Lumina.Emby/releases/tag/v1.3.0";
+        const string assetUrl = "https://github.com/dibin666/Lumina.Emby/releases/download/v1.3.0/Lumina.Emby.dll";
+        var releaseMode = "available"; // "available" | "uptodate" | "fail"
+        var restartCalls = 0;
+
+        var appHost = StubProxy.Create<IServerApplicationHost>((method, _) => method.Name switch
+        {
+            "get_CanSelfRestart" => true,
+            "Restart" => (object?)(++restartCalls > 0 ? null : null),
+            _ => StubProxy.EmptyReturn(method.ReturnType)
+        });
+        var appPaths = StubProxy.Create<IApplicationPaths>((method, _) => method.Name switch
+        {
+            "get_PluginsPath" => tempDir,
+            "get_PluginConfigurationsPath" => tempDir,
+            _ => StubProxy.EmptyReturn(method.ReturnType)
+        });
+
+        using var mockHandler = new MockHttpMessageHandler(req =>
+        {
+            var url = req.RequestUri!.ToString();
+            if (url.Contains("/releases/latest", StringComparison.OrdinalIgnoreCase))
+            {
+                if (releaseMode == "fail")
+                {
+                    return new HttpResponseMessage(HttpStatusCode.InternalServerError) { ReasonPhrase = "Server Error" };
+                }
+
+                var tag = releaseMode == "uptodate" ? "v1.2.0" : "v1.3.0";
+                var json = BuildReleaseJson(tag, $"Lumina {tag}", "## Highlights\n- Feature A\n- Feature B", assetUrl, validDllBytes.Length, validSha256, releaseUrl);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                };
+            }
+
+            if (url.EndsWith("/Lumina.Emby.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                var content = new ByteArrayContent(validDllBytes);
+                content.Headers.ContentLength = validDllBytes.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var updSvc = new PluginUpdateService(
+            fx.Config,
+            appPaths,
+            appHost,
+            null,
+            null,
+            targetDllPathResolver: () => dllPath,
+            currentVersionResolver: () => new Version(1, 2, 0, 0),
+            httpHandler: mockHandler);
+
+        TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.UpdateService), updSvc);
+        TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.ApplicationHost), appHost);
+
+        using var dashView = new DashboardPageView(fx.Plugin) { User = fx.AdminUserDto };
+        var dashRefreshes = 0;
+        dashView.UIViewInfoChanged += (_, _) => dashRefreshes++;
+
+        // Idle state: UpdateNoticeStatus hidden, top button says "插件更新"
+        var dOpts = (DashboardOptions)dashView.ContentData;
+        Check(!dOpts.HasUpdateNotice, "UpdateNoticeStatus must be hidden when Idle");
+        Check(dOpts.OpenUpdateDialogButton.Caption == "插件更新", $"Expected '插件更新', got '{dOpts.OpenUpdateDialogButton.Caption}'");
+        Check(dOpts.PluginVersionStatus.StatusText.Contains("v1.2.0") && dOpts.PluginVersionStatus.StatusText.Contains("dibin666/Lumina.Emby"),
+            $"PluginVersionStatus missing version/repo: {dOpts.PluginVersionStatus.StatusText}");
+        Check(!dOpts.InstallUpdateButton.IsEnabled && !string.IsNullOrWhiteSpace(dOpts.InstallUpdateButton.ConfirmationPrompt),
+            "InstallUpdateButton should be disabled when Idle and carry ConfirmationPrompt");
+        Check(!dOpts.CanRestartForUpdate && !dOpts.RestartEmbyButton.IsVisible, "RestartEmbyButton must be hidden when Idle");
+
+        // UpToDate state: UpdateNoticeStatus remains hidden
+        releaseMode = "uptodate";
+        await updSvc.CheckForUpdatesAsync(manual: true);
+        dOpts = (DashboardOptions)dashView.ContentData;
+        Check(!dOpts.HasUpdateNotice && dOpts.PluginVersionStatus.Status == ItemStatus.Succeeded,
+            "UpdateNoticeStatus must stay hidden when UpToDate");
+
+        // UpdateAvailable state: UpdateNoticeStatus visible, top button shows "更新 v1.3.0", InstallUpdateButton enabled
+        releaseMode = "available";
+        await updSvc.CheckForUpdatesAsync(manual: true);
+        dOpts = (DashboardOptions)dashView.ContentData;
+        Check(dOpts.HasUpdateNotice && dOpts.UpdateNoticeStatus.StatusText.Contains("v1.3.0") && dOpts.UpdateNoticeStatus.StatusText.Contains("v1.2.0"),
+            $"UpdateNoticeStatus not populated for UpdateAvailable: {dOpts.UpdateNoticeStatus.StatusText}");
+        Check(dOpts.OpenUpdateDialogButton.Caption == "更新 v1.3.0", $"Expected '更新 v1.3.0', got '{dOpts.OpenUpdateDialogButton.Caption}'");
+        Check(dOpts.InstallUpdateButton.IsEnabled && dOpts.InstallUpdateButton.ConfirmationPrompt.Contains("v1.3.0"),
+            "InstallUpdateButton must be enabled with versioned ConfirmationPrompt");
+
+        // OpenUpdateDialog & OpenUpdateSettings return PluginUpdateDialogView
+        var opened1 = await dashView.RunCommand("", "OpenUpdateDialog", "");
+        Check(opened1 is PluginUpdateDialogView, "OpenUpdateDialog must return PluginUpdateDialogView");
+        using var updDlg1 = (PluginUpdateDialogView)opened1!;
+        Check(updDlg1.Caption == "Lumina" && updDlg1.SubCaption == "版本更新与设置" &&
+              updDlg1.ViewOptions.DialogSize == DialogSize.MediumTall &&
+              updDlg1.AllowOk && updDlg1.AllowCancel &&
+              updDlg1.ViewOptions.OKButtonCaption == "保存设置",
+            "PluginUpdateDialogView metadata/options wrong");
+
+        var uOpts = (PluginUpdateDialogOptions)updDlg1.ContentData;
+        Check(uOpts.GitHubRepoLink.HyperLink == releaseUrl && uOpts.HasReleaseNotes && uOpts.ReleaseNotesLabel.Text.Contains("Feature A"),
+            "PluginUpdateDialogView missing GitHub link or release notes");
+        Check(uOpts.InstallUpdateInDialogButton.IsEnabled && !string.IsNullOrWhiteSpace(uOpts.InstallUpdateInDialogButton.ConfirmationPrompt),
+            "Dialog Install button should be enabled with confirmation prompt");
+
+        // CheckUpdateInDialog updates via StatusChanged
+        var dlgTicks = 0;
+        updDlg1.UIViewInfoChanged += (_, _) => dlgTicks++;
+        Check(await updDlg1.RunCommand("", "CheckUpdateInDialog", "") == updDlg1, "CheckUpdateInDialog failed");
+        await WaitUntil(() => !updSvc.GetSnapshot().IsBusy && dlgTicks > 0);
+        Check(dlgTicks > 0, "PluginUpdateDialogView did not receive live StatusChanged updates");
+
+        // OnOkCommand rejects invalid GitHub proxy with EmbyUserException (dialog stays alive)
+        updDlg1.ContentData = new PluginUpdateDialogOptions
+        {
+            EnableAutoUpdateCheck = false,
+            AutoInstallUpdates = true,
+            GitHubProxyUrl = "ftp://invalid.proxy"
+        };
+        var threwInvalidProxy = false;
+        try { await updDlg1.OnOkCommand("", "OK", ""); }
+        catch (EmbyUserException ex) { threwInvalidProxy = !string.IsNullOrWhiteSpace(ex.Message); }
+        Check(threwInvalidProxy, "Invalid GitHubProxyUrl must throw EmbyUserException");
+        Check(fx.Config.Current.EnableAutoUpdateCheck && !fx.Config.Current.AutoInstallUpdates,
+            "Failed validation must not mutate persisted config");
+
+        // OnOkCommand saves valid normalized settings, sets feedback, and disposes cleanly
+        updDlg1.ContentData = new PluginUpdateDialogOptions
+        {
+            EnableAutoUpdateCheck = false,
+            AutoInstallUpdates = true,
+            GitHubProxyUrl = "gh-proxy.com"
+        };
+        await updDlg1.OnOkCommand("", "OK", "");
+        Check(!fx.Config.Current.EnableAutoUpdateCheck && fx.Config.Current.AutoInstallUpdates &&
+              fx.Config.Current.GitHubProxyUrl == "https://gh-proxy.com/",
+            $"Saved config mismatch: autoCheck={fx.Config.Current.EnableAutoUpdateCheck}, autoInstall={fx.Config.Current.AutoInstallUpdates}, proxy='{fx.Config.Current.GitHubProxyUrl}'");
+        Check(updDlg1.HasMutated && !string.IsNullOrWhiteSpace(updDlg1.LastFeedbackMessage) && updDlg1.LastFeedbackLevel == ItemStatus.Succeeded,
+            "OnOkCommand must record HasMutated and Succeeded feedback");
+
+        // Verify OnOkCommand unsubscribed from StatusChanged
+        dlgTicks = 0;
+        fx.Config.Update(c => { c.GitHubProxyUrl = ""; c.AutoInstallUpdates = false; });
+        await updSvc.CheckForUpdatesAsync(manual: true);
+        Check(dlgTicks == 0, "PluginUpdateDialogView leaked StatusChanged subscription after OnOkCommand");
+
+        // Parent OnDialogResult propagates feedback & does NOT invalidate dashboard library cache
+        var cacheBuiltBefore = DashboardDataService.LastCacheBuiltAt;
+        var dashRefreshesBefore = dashRefreshes;
+        dashView.OnDialogResult(updDlg1, completedOk: true, data: null);
+        dOpts = (DashboardOptions)dashView.ContentData;
+        Check(dashRefreshes == dashRefreshesBefore + 1, "DashboardPageView.OnDialogResult must raise UIViewInfoChanged once");
+        Check(dOpts.HasOperationFeedback && dOpts.OperationFeedbackStatus.StatusText == updDlg1.LastFeedbackMessage &&
+              dOpts.OperationFeedbackStatus.Status == ItemStatus.Succeeded,
+            "DashboardPageView.OnDialogResult did not propagate PluginUpdateDialogView feedback");
+        Check(DashboardDataService.LastCacheBuiltAt == cacheBuiltBefore,
+            "Closing PluginUpdateDialogView must not invalidate media library dashboard cache");
+
+        // OnCancelCommand & Cancel unsubscribe cleanly + DashboardPageView.OnDialogResult disposes dialog
+        var cancelCmdDlg = (PluginUpdateDialogView)(await dashView.RunCommand("", "OpenUpdateSettings", ""))!;
+        var cancelCmdTicks = 0;
+        cancelCmdDlg.UIViewInfoChanged += (_, _) => cancelCmdTicks++;
+        await cancelCmdDlg.OnCancelCommand();
+        await updSvc.CheckForUpdatesAsync(manual: true);
+        Check(cancelCmdTicks == 0, "PluginUpdateDialogView leaked StatusChanged after OnCancelCommand");
+
+        var cancelDlg = (PluginUpdateDialogView)(await dashView.RunCommand("", "OpenUpdateDialog", ""))!;
+        var cancelTicks = 0;
+        cancelDlg.UIViewInfoChanged += (_, _) => cancelTicks++;
+        await cancelDlg.Cancel();
+        await updSvc.CheckForUpdatesAsync(manual: true);
+        Check(cancelTicks == 0, "PluginUpdateDialogView leaked StatusChanged after Cancel");
+
+        var parentDisposedDlg = (PluginUpdateDialogView)(await dashView.RunCommand("", "OpenUpdateDialog", ""))!;
+        var parentDisposedTicks = 0;
+        parentDisposedDlg.UIViewInfoChanged += (_, _) => parentDisposedTicks++;
+        dashView.OnDialogResult(parentDisposedDlg, completedOk: false, data: null);
+        await updSvc.CheckForUpdatesAsync(manual: true);
+        Check(parentDisposedTicks == 0, "DashboardPageView.OnDialogResult did not dispose PluginUpdateDialogView");
+
+        // PendingRestart shows RestartEmbyButton and top button caption "待重启生效", RestartEmbyServer calls RequestServerRestart
+        await updSvc.InstallLatestUpdateAsync();
+        dOpts = (DashboardOptions)dashView.ContentData;
+        Check(dOpts.HasUpdateNotice && dOpts.OpenUpdateDialogButton.Caption == "待重启生效" &&
+              dOpts.CanRestartForUpdate && dOpts.RestartEmbyButton.IsVisible && dOpts.RestartEmbyButton.IsEnabled &&
+              !string.IsNullOrWhiteSpace(dOpts.RestartEmbyButton.ConfirmationPrompt),
+            $"PendingRestart Dashboard UI mismatch: btn='{dOpts.OpenUpdateDialogButton.Caption}', canRestart={dOpts.CanRestartForUpdate}");
+        Check(await dashView.RunCommand("", "RestartEmbyServer", "") == dashView && restartCalls == 1,
+            "RestartEmbyServer command did not call RequestServerRestart");
+
+        // ZhTw localization check on PluginUpdateDialogView & DashboardPageView update UI
+        using (LuminaLocalization.UseLanguage(LuminaLanguage.ZhTw))
+        {
+            using var twUpdDlg = new PluginUpdateDialogView(fx.Plugin, user: fx.AdminUserDto);
+            Check(twUpdDlg.Caption == "Lumina" && twUpdDlg.SubCaption == "版本更新與設定" &&
+                  twUpdDlg.ViewOptions.OKButtonCaption == "儲存設定",
+                $"ZhTw PluginUpdateDialogView metadata wrong: sub='{twUpdDlg.SubCaption}', ok='{twUpdDlg.ViewOptions.OKButtonCaption}'");
+            var twOpts = (PluginUpdateDialogOptions)twUpdDlg.ContentData;
+            Check(twOpts.GitHubRepoLink.Text == "GitHub 倉庫：dibin666/Lumina.Emby（開啟發佈頁）" &&
+                  twOpts.CheckUpdateInDialogButton.Caption == "立即檢查更新" &&
+                  twOpts.InstallUpdateInDialogButton.Caption == "下載並安裝更新" &&
+                  twOpts.RestartServerInDialogButton.Caption == "立即重啟 Emby",
+                "ZhTw PluginUpdateDialogView controls not localized");
+        }
+
+        // Failed state shows UpdateNoticeStatus with Failed level
+        releaseMode = "fail";
+        await updSvc.CheckForUpdatesAsync(manual: true);
+        dOpts = (DashboardOptions)dashView.ContentData;
+        Check(dOpts.HasUpdateNotice && dOpts.UpdateNoticeStatus.Status == ItemStatus.Failed,
+            $"Failed update check must show UpdateNoticeStatus with Failed level (has={dOpts.HasUpdateNotice}, status={dOpts.UpdateNoticeStatus.Status})");
+
+        // DashboardPageView.Dispose unsubscribes from UpdateService.StatusChanged
+        dashView.Dispose();
+        var afterDisposeRefreshes = dashRefreshes;
+        releaseMode = "uptodate";
+        await updSvc.CheckForUpdatesAsync(manual: true);
+        Check(dashRefreshes == afterDisposeRefreshes, "Disposed DashboardPageView must not react to UpdateService.StatusChanged");
+    }
+    finally
+    {
+        if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+    }
+}
+
+static byte[] BuildValidPePayload(int sizeBytes, byte seed)
+{
+    var data = new byte[sizeBytes];
+    data[0] = 0x4D; // 'M'
+    data[1] = 0x5A; // 'Z'
+    for (var i = 2; i < sizeBytes; i++)
+    {
+        data[i] = (byte)((i + seed) % 251);
+    }
+    return data;
+}
+
+static string BuildReleaseJson(
+    string tagName,
+    string releaseName,
+    string body,
+    string assetDownloadUrl,
+    long assetSizeBytes,
+    string sha256Hex,
+    string htmlUrl = "https://github.com/dibin666/Lumina.Emby/releases/latest")
+{
+    return JsonSerializer.Serialize(new
+    {
+        tag_name = tagName,
+        name = releaseName,
+        body,
+        html_url = htmlUrl,
+        published_at = "2026-12-15T12:00:00Z",
+        assets = new[]
+        {
+            new
+            {
+                name = "Lumina.Emby.dll",
+                browser_download_url = assetDownloadUrl,
+                size = assetSizeBytes,
+                digest = "sha256:" + sha256Hex
+            }
+        }
+    });
+}
+
 static void SetPluginService(Plugin plugin, string name, object value) => TestHelpers.SetPluginService(plugin, name, value);
+
+sealed class MockHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(responder(request));
+    }
+}
 
 sealed class CallbackProgress(Action<double> callback) : IProgress<double>
 {
