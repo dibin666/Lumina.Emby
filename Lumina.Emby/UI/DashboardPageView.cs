@@ -21,7 +21,6 @@ namespace Lumina.Emby.UI
 
         private readonly Plugin _plugin;
         private readonly DashboardOptions _options = new();
-        private readonly HashSet<long> _expandedSeriesIds = new();
         private readonly Dictionary<long, string> _seriesNameCache = new();
         private readonly object _uiLock = new();
 
@@ -130,10 +129,51 @@ namespace Lumina.Emby.UI
                 return;
             }
 
+            var shouldInvalidateCache = completedOk;
+
             lock (_uiLock)
             {
                 var lang = LuminaLocalization.GetCurrentLanguage();
-                if (data is string message && !string.IsNullOrWhiteSpace(message))
+                if (dialogView is SeriesEpisodesDialogView seriesDialog)
+                {
+                    if (seriesDialog.HasMutated)
+                    {
+                        shouldInvalidateCache = true;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(seriesDialog.LastFeedbackMessage))
+                    {
+                        _operationFeedbackMessage = LuminaLocalization.ToLocaleText(seriesDialog.LastFeedbackMessage.Trim(), lang);
+                        _operationFeedbackStatus = seriesDialog.HasMutated ? ItemStatus.Succeeded : ItemStatus.None;
+                    }
+                    else if (seriesDialog.HasMutated)
+                    {
+                        _operationFeedbackMessage = LuminaLocalization.T("dash.fb.dialogCompleted", lang);
+                        _operationFeedbackStatus = ItemStatus.Succeeded;
+                    }
+                }
+                else if (dialogView is EpisodeTranslateDialogView episodeDialog)
+                {
+                    if (completedOk || episodeDialog.SubmittedJob != null)
+                    {
+                        shouldInvalidateCache = true;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(episodeDialog.ResultMessage))
+                    {
+                        _operationFeedbackMessage = LuminaLocalization.ToLocaleText(episodeDialog.ResultMessage.Trim(), lang);
+                        _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                    }
+                    else if (episodeDialog.SubmittedJob != null)
+                    {
+                        var target = !string.IsNullOrWhiteSpace(episodeDialog.SubmittedJob.EpisodeLabel)
+                            ? episodeDialog.SubmittedJob.EpisodeLabel
+                            : episodeDialog.SubmittedJob.SeriesName;
+                        _operationFeedbackMessage = LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target);
+                        _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                    }
+                }
+                else if (data is string message && !string.IsNullOrWhiteSpace(message))
                 {
                     _operationFeedbackMessage = LuminaLocalization.ToLocaleText(message.Trim(), lang);
                     _operationFeedbackStatus = completedOk ? ItemStatus.Succeeded : ItemStatus.None;
@@ -159,7 +199,7 @@ namespace Lumina.Emby.UI
                 }
             }
 
-            if (completedOk)
+            if (shouldInvalidateCache)
             {
                 // Stale-while-revalidate: keeps current UI data visible while updating counts asynchronously.
                 DashboardDataService.InvalidateDashboardCache();
@@ -176,27 +216,7 @@ namespace Lumina.Emby.UI
                 return null;
             }
 
-            // WIRE_SERIES_DIALOG: replace inline SubItems expansion fallback with:
-            // return new SeriesEpisodesDialogView(_plugin, seriesId, allowAdminActions: true, user: User);
-            lock (_uiLock)
-            {
-                var lang = LuminaLocalization.GetCurrentLanguage();
-                if (!_expandedSeriesIds.Remove(seriesId))
-                {
-                    _expandedSeriesIds.Add(seriesId);
-                    var name = ResolveSeriesDisplayName(seriesId, lang);
-                    _operationFeedbackMessage = LuminaLocalization.Format(lang, "dash.fb.seriesDetailsExpanded", name);
-                    _operationFeedbackStatus = ItemStatus.None;
-                }
-                else
-                {
-                    _operationFeedbackMessage = string.Empty;
-                    _operationFeedbackStatus = ItemStatus.None;
-                }
-            }
-
-            RefreshOptionsInPlace();
-            return this;
+            return new SeriesEpisodesDialogView(_plugin, seriesId, allowAdminActions: true, user: User);
         }
 
         public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
@@ -736,7 +756,6 @@ namespace Lumina.Emby.UI
             var autoOnText = LuminaLocalization.T("dash.autoOn", lang);
             var autoOffText = LuminaLocalization.T("dash.autoOff", lang);
             var epDetailsText = LuminaLocalization.T("dash.btn.epDetails", lang);
-            var collapseText = LuminaLocalization.T("dash.collapseEps", lang);
             var translateSeriesText = LuminaLocalization.T("dash.btn.translateSeries", lang);
 
             var showLibraryTag = string.Equals(_selectedLibraryFilter, "ALL", StringComparison.OrdinalIgnoreCase);
@@ -750,7 +769,6 @@ namespace Lumina.Emby.UI
 
                 var pct = Math.Clamp(ser.IntroPercent, 0, 100);
                 var sidText = ser.SeriesId.ToString(CultureInfo.InvariantCulture);
-                var isExpanded = _expandedSeriesIds.Contains(ser.SeriesId);
                 var primaryText = showLibraryTag && !string.IsNullOrWhiteSpace(ser.LibraryName)
                     ? $"{ser.SeriesName} [{ser.LibraryName}]"
                     : ser.SeriesName;
@@ -774,11 +792,11 @@ namespace Lumina.Emby.UI
                         ItemData = sidText,
                         IsEnabled = true
                     },
-                    Button1 = new ButtonItem(isExpanded ? collapseText : epDetailsText)
+                    Button1 = new ButtonItem(epDetailsText)
                     {
                         CommandId = $"OpenSeriesDetails:{sidText}",
                         ItemData = sidText,
-                        Icon = isExpanded ? IconNames.expand_less : IconNames.list
+                        Icon = IconNames.list
                     },
                     Button2 = new ButtonItem(translateSeriesText)
                     {
@@ -790,81 +808,8 @@ namespace Lumina.Emby.UI
                     }
                 };
 
-                if (isExpanded)
-                {
-                    serItem.SubItems = BuildInlineEpisodeSubItems(ser.SeriesId, lang);
-                }
-
                 opts.SeriesProgressList.Add(serItem);
             }
-        }
-
-        private List<GenericListItem> BuildInlineEpisodeSubItems(long seriesId, LuminaLanguage lang)
-        {
-            var details = DashboardDataService.GetSeriesDetails(seriesId, lang, _plugin);
-            if (details == null || details.Episodes.Count == 0)
-            {
-                return new List<GenericListItem>
-                {
-                    new(IconNames.info, LuminaLocalization.T("dash.epEmpty", lang), LuminaLocalization.T("dash.epEmptyDesc", lang))
-                    {
-                        IconMode = ItemListIconMode.SmallRegular,
-                        Status = ItemStatus.None
-                    }
-                };
-            }
-
-            var items = new List<GenericListItem>(details.Episodes.Count);
-            foreach (var ep in details.Episodes)
-            {
-                var subMeta = ep.ExternalSubtitleCount > 0 && ep.EmbeddedSubtitleCount > 0
-                    ? LuminaLocalization.Format(lang, "dash.epSubBoth", ep.TranslatableSubtitleCount, ep.ExternalSubtitleCount, ep.EmbeddedSubtitleCount)
-                    : ep.EmbeddedSubtitleCount > 0
-                        ? LuminaLocalization.Format(lang, "dash.epSubEmb", ep.EmbeddedSubtitleCount)
-                        : ep.ExternalSubtitleCount > 0
-                            ? LuminaLocalization.Format(lang, "dash.epSubExt", ep.ExternalSubtitleCount)
-                            : LuminaLocalization.T("dash.epSubNone", lang);
-
-                var parts = new List<string> { ep.MarkerText, subMeta };
-                if (ep.TranslatedCount > 0)
-                {
-                    parts.Add(LuminaLocalization.Format(lang, "dash.epTranslated", ep.TranslatedCount));
-                }
-
-                if (ep.HasActiveSubtitleJob)
-                {
-                    var stage = string.IsNullOrWhiteSpace(ep.ActiveSubtitleStage)
-                        ? LuminaLocalization.T("dash.activeStateQueued", lang)
-                        : ep.ActiveSubtitleStage;
-                    parts.Add(LuminaLocalization.Format(lang, "dash.epTranslating", stage, Math.Clamp(ep.ActiveSubtitlePercent, 0, 100)));
-                }
-
-                TagItem tag = null;
-                if (ep.HasActiveSubtitleJob)
-                {
-                    tag = new TagItem($"{Math.Clamp(ep.ActiveSubtitlePercent, 0, 100)}%", TagTypes.Light);
-                }
-                else if (ep.TranslatedCount > 0)
-                {
-                    tag = new TagItem(LuminaLocalization.Format(lang, "dash.epTranslated", ep.TranslatedCount), TagTypes.Light, "#52B54B");
-                }
-
-                items.Add(new GenericListItem(
-                    ep.HasActiveSubtitleJob ? IconNames.translate : IconNames.play_arrow,
-                    ep.Label,
-                    string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p))))
-                {
-                    IconMode = ItemListIconMode.SmallRegular,
-                    Status = ep.HasActiveSubtitleJob
-                        ? ItemStatus.InProgress
-                        : (ep.IsAnalyzed ? ItemStatus.Succeeded : ItemStatus.None),
-                    HasPercentage = ep.HasActiveSubtitleJob,
-                    PercentComplete = ep.HasActiveSubtitleJob ? Math.Clamp(ep.ActiveSubtitlePercent, 0, 100) : 0,
-                    Tag = tag
-                });
-            }
-
-            return items;
         }
 
         private static GenericListItem BuildActiveTaskListItem(DashboardActiveTaskInfo task, LuminaLanguage lang)

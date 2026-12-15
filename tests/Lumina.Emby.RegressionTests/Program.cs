@@ -1,9 +1,14 @@
+using System.Collections;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Emby.Web.GenericEdit.Elements;
 using Lumina.Emby;
 using Lumina.Emby.Api;
 using Lumina.Emby.Common;
@@ -11,8 +16,19 @@ using Lumina.Emby.Configuration;
 using Lumina.Emby.Subtitle;
 using Lumina.Emby.UI;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Net;
+using MediaBrowser.Controller.Persistence;
+using MediaBrowser.Model.Attributes;
+using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Plugins.UI;
+using MediaBrowser.Model.Plugins.UI.Views;
+using MediaBrowser.Model.Plugins.UI.Views.Enums;
+using MediaBrowser.Model.Querying;
+using MediaBrowser.Model.Users;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
@@ -22,7 +38,13 @@ var tests = new (string Name, Func<Task> Run)[]
     ("manual jobs return queued immediately and report real batch progress", TestTranslationProgress),
     ("auto scan reports intermediate progress within an episode", TestAutoProgress),
     ("cancelled queued jobs leave the active list without releasing an unowned slot", TestQueuedCancellation),
-    ("duplicate jobs do not remove the running job's source lock", TestDuplicateSource)
+    ("duplicate jobs do not remove the running job's source lock", TestDuplicateSource),
+    ("DashboardDataService cold non-blocking warm-up, OverviewCacheUpdated, filtering/paging and folder enforcement", TestDashboardDataService),
+    ("DashboardPageView idle overview, filtering/search/pageSize, series actions, SeriesEpisodesDialogView, OnDialogResult and Dispose", TestDashboardPageView),
+    ("SeriesEpisodesDialogView pagination, admin vs non-admin actions and nested EpisodeTranslateDialogView", TestSeriesEpisodesDialogView),
+    ("EpisodeTranslateDialogView Episode/Movie tracks, FilterEpisodeSubLang guard and OnOkCommand validation/submission", TestEpisodeTranslateDialogView),
+    ("UserSubtitlePageController security/registration and UserSubtitlePageView search, dialogs and Web-UI non-collision", TestUserSubtitleControllerAndPageView),
+    ("LogsPageView filtering, SelectedPageSize, reset, clear and zh-TW localization", TestLogsPageView)
 };
 var failures = 0;
 foreach (var (name, run) in tests)
@@ -206,7 +228,463 @@ static async Task WaitUntil(Func<bool> predicate)
     }
 }
 
-static void SetPluginService(Plugin plugin, string name, object value) => typeof(Plugin).GetProperty(name)!.SetValue(plugin, value);
+static async Task TestDashboardDataService()
+{
+    using var fx = new NativeUiFixture(blockLibraryScan: true);
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+    DashboardDataService.ClearDashboardCache();
+
+    var warmSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    void OnUpdated(object? s, EventArgs e) => warmSignal.TrySetResult();
+    DashboardDataService.OverviewCacheUpdated += OnUpdated;
+    try
+    {
+        var cold = DashboardDataService.GetDashboardOverviewImmediate(libraryFilter: "ALL", keyword: "", page: 1, pageSize: 6, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(!cold.IsCacheReady && cold.IsCacheWarming, "Cold immediate query must return non-blocking warming snapshot");
+        Check(cold.Libraries.Count == 0 && cold.Series.Count == 0, "Cold snapshot should have empty libraries/series until warmed");
+
+        fx.ReleaseScan();
+        await warmSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(DashboardDataService.IsOverviewCacheReady, "Overview cache should be ready after OverviewCacheUpdated");
+
+        var full = DashboardDataService.GetDashboardOverviewImmediate(libraryFilter: "ALL", keyword: "", page: 1, pageSize: 6, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(full.IsCacheReady && full.Libraries.Count == 2 && full.TotalSeries == 8 && full.TotalPages == 2 && full.Series.Count == 6,
+            $"Unexpected full overview: libs={full.Libraries.Count}, total={full.TotalSeries}, pages={full.TotalPages}, pageCount={full.Series.Count}");
+
+        var dramaOnly = DashboardDataService.GetDashboardOverviewImmediate(libraryFilter: "1002", keyword: "", page: 1, pageSize: 6, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(dramaOnly.Libraries.Count == 2 && dramaOnly.TotalFilteredSeries == 2 && dramaOnly.Series.All(s => s.LibraryId == "1002"),
+            "Library filter must filter series while keeping all libraries available for dropdown");
+
+        // Traditional Chinese query matching Simplified series name
+        var tradSearch = DashboardDataService.GetDashboardOverviewImmediate(libraryFilter: "ALL", keyword: "芙莉蓮", page: 1, pageSize: 6, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(tradSearch.TotalFilteredSeries == 1 && tradSearch.Series[0].SeriesId == 11, "Trad/Simp keyword search failed");
+
+        // Active series should sort first
+        fx.SubService.ProgressTracker.RegisterJob(new SubtitleJobSnapshot
+        {
+            JobId = "sort-active",
+            SeriesId = 22,
+            EpisodeId = 202,
+            SeriesName = "风骚律师",
+            EpisodeLabel = "S01E01",
+            State = "Running",
+            Stage = "AI 翻译第 1/2 批",
+            Percent = 50
+        });
+        var sorted = DashboardDataService.GetDashboardOverviewImmediate(libraryFilter: "ALL", keyword: "", page: 1, pageSize: 6, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(sorted.Series[0].SeriesId == 22 && sorted.Series[0].IsActive, "Active series must be sorted first");
+        fx.SubService.ProgressTracker.CompleteJob("sort-active", "Completed");
+
+        // SearchTranslatableMedia user folder enforcement
+        var restrictedResults = DashboardDataService.SearchTranslatableMedia(fx.AllowedRestrictedUser, keyword: "", limit: 30, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(restrictedResults.Count > 0 && restrictedResults.All(r => r.LibraryId == "1001"),
+            $"Restricted user saw unauthorized folders: {string.Join(",", restrictedResults.Select(r => r.LibraryId))}");
+        Check(restrictedResults.Any(r => r.ItemType == "Series" && r.ItemId == 11) && restrictedResults.Any(r => r.ItemType == "Movie" && r.ItemId == 501),
+            "Restricted user should see allowed Series and Movie");
+
+        var restrictedDramaSearch = DashboardDataService.SearchTranslatableMedia(fx.AllowedRestrictedUser, keyword: "绝命毒师", limit: 30, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(restrictedDramaSearch.Count == 0, "Restricted user must not see series from disallowed library when searching");
+
+        var noFolderResults = DashboardDataService.SearchTranslatableMedia(fx.NoFoldersUser, keyword: "", limit: 30, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(noFolderResults.Count == 0, "User with EnableAllFolders=false and empty EnabledFolders must receive 0 results");
+
+        var adminResults = DashboardDataService.SearchTranslatableMedia(fx.AdminUser, keyword: "", limit: 30, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+        Check(adminResults.Any(r => r.LibraryId == "1001") && adminResults.Any(r => r.LibraryId == "1002"), "Unrestricted admin should see all libraries");
+    }
+    finally
+    {
+        DashboardDataService.OverviewCacheUpdated -= OnUpdated;
+    }
+}
+
+static async Task TestDashboardPageView()
+{
+    using var fx = new NativeUiFixture(blockLibraryScan: true);
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+    DashboardDataService.ClearDashboardCache();
+
+    // GenericEdit container & Web-UI compatibility guards
+    var defaultOpts = new DashboardOptions();
+    Check(defaultOpts.CreateEditContainer() != null, "DashboardOptions.CreateEditContainer failed");
+    Check(defaultOpts.StopDetectionButton.CommandId == "StopIntroDetection" && defaultOpts.StopDetectionButton.IsVisible, "StopIntroDetection must remain visible");
+    Check(defaultOpts.NextSeriesPageButton.CommandId == "DashboardNextPage" && defaultOpts.NextSeriesPageButton.IsVisible, "DashboardNextPage must remain visible");
+    Check(typeof(DashboardOptions).GetProperty(nameof(DashboardOptions.StopDetectionButton))!.GetCustomAttribute<VisibleConditionAttribute>() == null, "StopDetectionButton must not have VisibleCondition");
+    Check(typeof(DashboardOptions).GetProperty(nameof(DashboardOptions.NextSeriesPageButton))!.GetCustomAttribute<VisibleConditionAttribute>() == null, "NextSeriesPageButton must not have VisibleCondition");
+
+    using var view = new DashboardPageView(fx.Plugin) { User = fx.AdminUserDto };
+    Check(!view.ShowSave && !view.AllowSave && view.SubCaption == "仪表盘", "Dashboard page view metadata wrong");
+    var opts = (DashboardOptions)view.ContentData;
+    Check(opts.LibraryProgressList.Count == 1 && opts.LibraryProgressList[0].Status == ItemStatus.InProgress, "Cold view should show InProgress loading row");
+    Check(!opts.LibraryProgressList[0].SecondaryText.Contains("Web 端会自动加载"), "Old idle Web placeholder must be removed");
+
+    var warmed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var refreshCount = 0;
+    void OnViewChanged(object? s, EventArgs e)
+    {
+        refreshCount++;
+        warmed.TrySetResult();
+    }
+    view.UIViewInfoChanged += OnViewChanged;
+
+    fx.ReleaseScan();
+    await warmed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+    // Reset counter after async warm-up push
+    refreshCount = 0;
+    opts = (DashboardOptions)view.ContentData;
+    Check(opts.DetectionStatus.Status == ItemStatus.Succeeded, "Idle takeover-on DetectionStatus should be Succeeded");
+    Check(opts.LibraryProgressList.Count == 2, $"Expected 2 libraries, got {opts.LibraryProgressList.Count}");
+    var animeLib = opts.LibraryProgressList.Single(l => l.PrimaryText == "动漫库");
+    Check(animeLib.HasPercentage && animeLib.SecondaryText.Contains("已解析") && animeLib.SecondaryText.Contains("字幕") && animeLib.SecondaryText.Contains("已译"),
+        $"Rich library stats missing: {animeLib.SecondaryText}");
+    Check(opts.SeriesProgressList.Count == 6 && opts.SeriesProgressList.All(s => s.PrimaryText.Contains('[')),
+        "ALL library filter should show [LibraryName] suffix on series rows");
+
+    // Unchanged AutoPostBack guards -> null no-op
+    Check(await view.RunCommand("", "FilterLibrary", "") == null, "Unchanged FilterLibrary must return null");
+    Check(await view.RunCommand("", "ChangeDashboardPageSize", "") == null, "Unchanged ChangeDashboardPageSize must return null");
+
+    // Filter to single library via simulated JSON postback object lacking [Browsable(false)] lists
+    view.ContentData = new DashboardOptions { SelectedLibraryFilter = "1002", LibraryFilterList = new(), SeriesPageSizeList = new() };
+    Check(await view.RunCommand("", "FilterLibrary", "") == view, "FilterLibrary change should return view");
+    opts = (DashboardOptions)view.ContentData;
+    Check(opts.LibraryFilterList.Count == 3 && opts.SeriesPageSizeList.Count == 4, "Select lists must repopulate after postback");
+    Check(opts.SeriesProgressList.Count == 2 && opts.SeriesProgressList.All(s => !s.PrimaryText.Contains("[剧集库]")),
+        "Single-library filter must omit redundant [LibraryName] suffix");
+
+    // Back to ALL + pageSize 12 + Trad/Simp search + ClearSeriesSearch
+    opts.SelectedLibraryFilter = "ALL";
+    Check(await view.RunCommand("", "FilterLibrary", "") == view, "Reset FilterLibrary to ALL failed");
+    opts = (DashboardOptions)view.ContentData;
+    opts.SelectedSeriesPageSize = "12";
+    Check(await view.RunCommand("", "ChangeDashboardPageSize", "") == view, "ChangeDashboardPageSize failed");
+    opts = (DashboardOptions)view.ContentData;
+    Check(opts.SeriesProgressList.Count == 8, $"Page size 12 should display all 8 series, got {opts.SeriesProgressList.Count}");
+
+    opts.SeriesSearchKeyword = "芙莉蓮";
+    Check(await view.RunCommand("", "SearchSeries", "") == view, "SearchSeries failed");
+    opts = (DashboardOptions)view.ContentData;
+    Check(opts.SeriesProgressList.Count == 1 && opts.SeriesProgressList[0].PrimaryText.Contains("葬送的芙莉莲"), "Trad/Simp SearchSeries failed");
+
+    Check(await view.RunCommand("", "ClearSeriesSearch", "") == view, "ClearSeriesSearch failed");
+    opts = (DashboardOptions)view.ContentData;
+    Check(opts.SeriesSearchKeyword == "" && opts.SeriesProgressList.Count == 8, "ClearSeriesSearch did not restore full list");
+
+    // ToggleAutoSeries
+    Check(await view.RunCommand("", "ToggleAutoSeries:11", "") == view, "ToggleAutoSeries failed");
+    opts = (DashboardOptions)view.ContentData;
+    var frierenRow = opts.SeriesProgressList.Single(x => x.PrimaryText.Contains("葬送的芙莉莲"));
+    Check(frierenRow.Toggle != null && frierenRow.Toggle.IsChecked && opts.HasOperationFeedback && opts.SubtitleStatus.StatusText.Contains("自动 1 部"),
+        "ToggleAutoSeries did not update toggle, feedback, and auto count");
+
+    // OpenSeriesDetails returns wired SeriesEpisodesDialogView
+    var detailsView = await view.RunCommand("", "OpenSeriesDetails:11", "");
+    Check(detailsView is SeriesEpisodesDialogView, $"OpenSeriesDetails must return SeriesEpisodesDialogView, got {detailsView?.GetType().Name ?? "null"}");
+    using var seriesDlg = (SeriesEpisodesDialogView)detailsView!;
+    Check(seriesDlg.SeriesId == 11, $"Expected SeriesId 11, got {seriesDlg.SeriesId}");
+
+    // Mutate inside SeriesEpisodesDialogView and verify DashboardPageView.OnDialogResult
+    Check(await seriesDlg.RunCommand("", "ToggleSeriesAutoFromDialog", "") == seriesDlg, "Toggle inside SeriesEpisodesDialogView failed");
+    Check(seriesDlg.HasMutated && !string.IsNullOrWhiteSpace(seriesDlg.LastFeedbackMessage), "SeriesEpisodesDialogView should record mutation and feedback");
+    Check(refreshCount == 0, $"Synchronous Dashboard commands must not emit duplicate UIViewInfoChanged (got {refreshCount})");
+
+    view.OnDialogResult(seriesDlg, completedOk: false, data: null);
+    opts = (DashboardOptions)view.ContentData;
+    Check(refreshCount == 1, $"OnDialogResult must raise UIViewInfoChanged once (got {refreshCount})");
+    Check(opts.HasOperationFeedback && opts.OperationFeedbackStatus.StatusText == seriesDlg.LastFeedbackMessage,
+        $"OnDialogResult did not propagate SeriesEpisodesDialogView.LastFeedbackMessage: {opts.OperationFeedbackStatus.StatusText}");
+
+    // TranslateSeries + ActiveTasksList
+    fx.SubService.ProgressTracker.RegisterJob(new SubtitleJobSnapshot
+    {
+        JobId = "dash-active",
+        SeriesId = 11,
+        EpisodeId = 101,
+        SeriesName = "葬送的芙莉莲",
+        LibraryName = "动漫库",
+        EpisodeLabel = "S01E01",
+        State = "Running",
+        Stage = "AI 翻译第 2/4 批",
+        Percent = 55,
+        CompletedBatches = 1,
+        TotalBatches = 4,
+        TranslatedLines = 10,
+        TotalLines = 40
+    });
+    Check(await view.RunCommand("", "TranslateSeries:11", "") == view, "TranslateSeries failed");
+    opts = (DashboardOptions)view.ContentData;
+    Check(opts.HasOperationFeedback && opts.HasActiveTasks && opts.ActiveTasksList.Any(a => a.HasPercentage && a.PercentComplete == 55),
+        "TranslateSeries or ActiveTasksList rendering failed");
+    fx.SubService.ProgressTracker.CompleteJob("dash-active", "Completed");
+
+    // Dispose unsubscribes cleanly
+    view.Dispose();
+    var afterDispose = refreshCount;
+    DashboardDataService.RefreshDashboardCacheInBackground(fx.Plugin);
+    await WaitUntil(() => !DashboardDataService.IsOverviewCacheWarming);
+    await Task.Delay(50);
+    Check(refreshCount == afterDispose, "Disposed DashboardPageView must not react to OverviewCacheUpdated");
+}
+
+static async Task TestSeriesEpisodesDialogView()
+{
+    using var fx = new NativeUiFixture(blockLibraryScan: false, pagedSeriesEpisodeCount: 25);
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+
+    // 1. Admin dialog with 25 episodes -> 2 pages
+    using var adminDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 13, allowAdminActions: true, user: fx.AdminUserDto);
+    var adminOpts = (SeriesEpisodesDialogOptions)adminDlg.ContentData;
+    Check(adminOpts.CreateEditContainer() != null, "SeriesEpisodesDialogOptions.CreateEditContainer failed");
+    Check(adminDlg.ViewOptions.DialogSize == DialogSize.MediumTall && !adminDlg.AllowOk && adminDlg.AllowCancel, "Dialog options wrong");
+    Check(adminOpts.ShowAdminActions && adminOpts.ToggleAutoButton.IsVisible, "Admin dialog must show ToggleAutoButton");
+    Check(adminOpts.HasMultiplePages && adminOpts.EpisodesList.Count == 20 && adminOpts.NextPageButton.IsEnabled && !adminOpts.PrevPageButton.IsEnabled,
+        $"Expected page 1 of 2 with 20 episodes, got count={adminOpts.EpisodesList.Count}, multi={adminOpts.HasMultiplePages}");
+
+    Check(await adminDlg.RunCommand("", "SeriesDialogNextPage", "") == adminDlg, "SeriesDialogNextPage failed");
+    adminOpts = (SeriesEpisodesDialogOptions)adminDlg.ContentData;
+    Check(adminOpts.EpisodesList.Count == 5 && adminOpts.PrevPageButton.IsEnabled && !adminOpts.NextPageButton.IsEnabled,
+        $"Expected page 2 with 5 episodes, got {adminOpts.EpisodesList.Count}");
+
+    Check(await adminDlg.RunCommand("", "SeriesDialogPrevPage", "") == adminDlg, "SeriesDialogPrevPage failed");
+    adminOpts = (SeriesEpisodesDialogOptions)adminDlg.ContentData;
+    Check(adminOpts.EpisodesList.Count == 20, "Returning to page 1 failed");
+
+    // 2. Single-page series hides pagination buttons
+    using var singlePageDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: true, user: fx.AdminUserDto);
+    var singleOpts = (SeriesEpisodesDialogOptions)singlePageDlg.ContentData;
+    Check(!singleOpts.HasMultiplePages && !singleOpts.PrevPageButton.IsVisible && !singleOpts.NextPageButton.IsVisible,
+        "Single-page series should hide pagination controls");
+
+    // 3. Non-admin dialog hides ToggleAutoButton and rejects admin toggle
+    using var userDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: false, user: fx.AllowedRestrictedUserDto);
+    var userOpts = (SeriesEpisodesDialogOptions)userDlg.ContentData;
+    Check(!userOpts.ShowAdminActions && !userOpts.ToggleAutoButton.IsVisible, "Non-admin dialog must hide ToggleAutoButton");
+    Check(await userDlg.RunCommand("", "ToggleSeriesAutoFromDialog", "") == userDlg, "Rejected non-admin toggle should refresh with error feedback");
+    userOpts = (SeriesEpisodesDialogOptions)userDlg.ContentData;
+    Check(!userDlg.HasMutated && userOpts.HasFeedback && userOpts.FeedbackStatus.Status == ItemStatus.Failed,
+        "Non-admin ToggleSeriesAutoFromDialog must fail without mutating");
+
+    // 4. Nested EpisodeTranslateDialogView opening + OnDialogResult
+    var nested = await userDlg.RunCommand("", "OpenEpisodeTranslate:101", "");
+    Check(nested is EpisodeTranslateDialogView, $"OpenEpisodeTranslate must return EpisodeTranslateDialogView, got {nested?.GetType().Name ?? "null"}");
+    using var epDlg = (EpisodeTranslateDialogView)nested!;
+    Check(epDlg.EpisodeId == 101, "Nested EpisodeTranslateDialogView episodeId mismatch");
+
+    var dlgChanged = false;
+    userDlg.UIViewInfoChanged += (_, _) => dlgChanged = true;
+    await epDlg.OnOkCommand("", "OK", "");
+    userDlg.OnDialogResult(epDlg, completedOk: true, data: null);
+    Check(dlgChanged && userDlg.HasMutated && !string.IsNullOrWhiteSpace(userDlg.LastFeedbackMessage),
+        "SeriesEpisodesDialogView.OnDialogResult did not propagate nested dialog submission");
+}
+
+static async Task TestEpisodeTranslateDialogView()
+{
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+
+    // 1. Episode with external (ja + en) and embedded (#3 en) tracks
+    using var epDlg = new EpisodeTranslateDialogView(fx.Plugin, episodeId: 101, user: fx.AllowedRestrictedUserDto);
+    var epOpts = (EpisodeTranslateDialogOptions)epDlg.ContentData;
+    Check(epOpts.CreateEditContainer() != null, "EpisodeTranslateDialogOptions.CreateEditContainer failed");
+    Check(epDlg.AllowOk && epDlg.AllowCancel && epOpts.HasTranslatableTracks && epOpts.HasTranslatedTracks, "Episode dialog should have translatable and translated tracks");
+    Check(epOpts.SourceTrackList.Count == 3, $"Expected 3 tracks (2 ext + 1 emb), got {epOpts.SourceTrackList.Count}");
+    Check(epOpts.SourceTrackList.Any(t => t.Name.StartsWith("[外挂]")), "External track crisp label missing");
+    Check(epOpts.SourceTrackList.Any(t => t.Name.StartsWith("[内嵌 #3]")), "Embedded track crisp label missing");
+
+    var refreshes = 0;
+    epDlg.UIViewInfoChanged += (_, _) => refreshes++;
+
+    // Unchanged FilterEpisodeSubLang returns null (no-op)
+    Check(await epDlg.RunCommand("", "FilterEpisodeSubLang", "") == null, "Unchanged FilterEpisodeSubLang must return null");
+
+    // Changed FilterEpisodeSubLang via fresh deserialized postback object repopulates all select lists
+    epDlg.ContentData = new EpisodeTranslateDialogOptions
+    {
+        SelectedSourceLanguage = "en",
+        TargetLanguage = "zh-TW",
+        SourceLanguageList = new(),
+        SourceTrackList = new(),
+        TargetLanguageList = new(),
+        OutputModeList = new()
+    };
+    Check(await epDlg.RunCommand("", "FilterEpisodeSubLang", "") == epDlg, "Changed FilterEpisodeSubLang must return dialog view");
+    epOpts = (EpisodeTranslateDialogOptions)epDlg.ContentData;
+    Check(epOpts.SourceLanguageList.Count >= 3 && epOpts.TargetLanguageList.Count >= 8 && epOpts.OutputModeList.Count == 3,
+        "Postback must repopulate all [Browsable(false)] select lists");
+    Check(epOpts.SourceTrackList.Count == 2 && epOpts.SourceTrackList.All(o => !o.Name.Contains("(ja)") && (o.Name.Contains("英语") || o.Name.Contains("(en"))),
+        $"Expected 2 English tracks after filtering, got [{string.Join("; ", epOpts.SourceTrackList.Select(o => o.Name))}]");
+    Check(refreshes == 0, "FilterEpisodeSubLang must not send duplicate UIViewInfoChanged");
+
+    // 2. Unauthorized user throws EmbyUserException on OnOkCommand
+    using var deniedDlg = new EpisodeTranslateDialogView(fx.Plugin, episodeId: 101, user: fx.DeniedUserDto);
+    var threwDenied = false;
+    try { await deniedDlg.OnOkCommand("", "OK", ""); }
+    catch (EmbyUserException ex) { threwDenied = !string.IsNullOrWhiteSpace(ex.Message); }
+    Check(threwDenied, "Unauthorized user must throw EmbyUserException on OnOkCommand");
+
+    // 3. Episode with no translatable tracks throws EmbyUserException on OnOkCommand
+    using var noTrackDlg = new EpisodeTranslateDialogView(fx.Plugin, episodeId: 103, user: fx.AdminUserDto);
+    var threwNoTrack = false;
+    try { await noTrackDlg.OnOkCommand("", "OK", ""); }
+    catch (EmbyUserException ex) { threwNoTrack = !string.IsNullOrWhiteSpace(ex.Message); }
+    Check(threwNoTrack, "Episode with no tracks must throw EmbyUserException on OnOkCommand");
+
+    // 4. Authorized submission for Movie succeeds
+    using var movieDlg = new EpisodeTranslateDialogView(fx.Plugin, episodeId: 501, user: fx.AllowedRestrictedUserDto);
+    var movieOpts = (EpisodeTranslateDialogOptions)movieDlg.ContentData;
+    Check(movieOpts.HasTranslatableTracks && movieOpts.SourceTrackList.Count == 1, "Movie dialog should find external subtitle track");
+    await movieDlg.OnOkCommand("", "OK", "");
+    Check(movieDlg.SubmittedJob != null && !movieDlg.SubmittedFailed && !string.IsNullOrWhiteSpace(movieDlg.ResultMessage),
+        $"Movie translation submission failed: {movieDlg.ResultMessage}");
+}
+
+static async Task TestUserSubtitleControllerAndPageView()
+{
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+
+    // 1. Controller registration & PluginPageInfo flags
+    var controller = fx.Plugin.UIPageControllers.OfType<UserSubtitlePageController>().SingleOrDefault();
+    Check(controller != null, "UserSubtitlePageController must be registered in Plugin.UIPageControllers");
+    var info = controller!.PageInfo;
+    Check(info.EnableInUserMenu && !info.EnableInMainMenu && !info.IsMainConfigPage,
+        $"PageInfo flags wrong: EnableInUserMenu={info.EnableInUserMenu}, EnableInMainMenu={info.EnableInMainMenu}, IsMainConfigPage={info.IsMainConfigPage}");
+
+    // 2. IPluginPageSecurity allow/deny
+    var createdView = await controller.CreateDefaultPageView();
+    Check(createdView is UserSubtitlePageView, "CreateDefaultPageView must return UserSubtitlePageView");
+    using var userView = (UserSubtitlePageView)createdView;
+
+    var threwSec = false;
+    try { await controller.CheckIsUserAuthorised(fx.DeniedUserDto, userView); }
+    catch (SecurityException) { threwSec = true; }
+    Check(threwSec, "Unauthorized user must be rejected with SecurityException");
+
+    await controller.CheckIsUserAuthorised(fx.AllowedRestrictedUserDto, userView);
+    Check(userView.User?.Id == fx.AllowedRestrictedUserDto.Id, "CheckIsUserAuthorised must bind User to view");
+
+    // 3. Web-UI non-collision SubCaption check in both ZhCn and ZhTw
+    Check(!string.Equals(userView.SubCaption, "字幕翻译", StringComparison.Ordinal) && !string.Equals(userView.SubCaption, "字幕翻譯", StringComparison.Ordinal),
+        $"UserSubtitlePageView.SubCaption collides with admin Subtitle tab: {userView.SubCaption}");
+    using (LuminaLocalization.UseLanguage(LuminaLanguage.ZhTw))
+    {
+        Check(!string.Equals(userView.SubCaption, "字幕翻译", StringComparison.Ordinal) && !string.Equals(userView.SubCaption, "字幕翻譯", StringComparison.Ordinal),
+            $"ZhTw UserSubtitlePageView.SubCaption collides with admin Subtitle tab: {userView.SubCaption}");
+    }
+
+    var opts = (UserSubtitleOptions)userView.ContentData;
+    Check(opts.CreateEditContainer() != null, "UserSubtitleOptions.CreateEditContainer failed");
+    Check(opts.MediaResultsList.Count >= 2 && opts.MediaResultsList.All(item => !item.PrimaryText.Contains("绝命毒师")),
+        "UserSubtitlePageView must honor user folder restrictions");
+
+    // 4. Search + Clear + Open Series & Movie dialogs + OnDialogResult
+    opts.SearchKeyword = "千与千寻";
+    Check(await userView.RunCommand("", "UserSubSearch", "") == userView, "UserSubSearch failed");
+    opts = (UserSubtitleOptions)userView.ContentData;
+    Check(opts.MediaResultsList.Count == 1 && opts.MediaResultsList[0].PrimaryText.Contains("千与千寻"),
+        $"Expected Movie search result '千与千寻', got {opts.MediaResultsList.Count}");
+
+    var movieDlgView = await userView.RunCommand("", "UserSubOpenEpisode:501", "");
+    Check(movieDlgView is EpisodeTranslateDialogView, "UserSubOpenEpisode must return EpisodeTranslateDialogView");
+    using var movieDlg = (EpisodeTranslateDialogView)movieDlgView!;
+    await movieDlg.OnOkCommand("", "OK", "");
+
+    var userViewChanged = false;
+    userView.UIViewInfoChanged += (_, _) => userViewChanged = true;
+    userView.OnDialogResult(movieDlg, completedOk: true, data: null);
+    opts = (UserSubtitleOptions)userView.ContentData;
+    Check(userViewChanged && opts.HasFeedback, "UserSubtitlePageView.OnDialogResult must surface feedback and raise UIViewInfoChanged");
+
+    Check(await userView.RunCommand("", "UserSubClear", "") == userView, "UserSubClear failed");
+    opts = (UserSubtitleOptions)userView.ContentData;
+    Check(opts.SearchKeyword == "" && opts.MediaResultsList.Count >= 2, "UserSubClear did not restore recent accessible media");
+
+    var seriesDlgView = await userView.RunCommand("", "UserSubOpenSeries:11", "");
+    Check(seriesDlgView is SeriesEpisodesDialogView, "UserSubOpenSeries must return SeriesEpisodesDialogView");
+    using var nonAdminSeriesDlg = (SeriesEpisodesDialogView)seriesDlgView!;
+    Check(!((SeriesEpisodesDialogOptions)nonAdminSeriesDlg.ContentData).ShowAdminActions,
+        "Series dialog opened from UserSubtitlePageView must have allowAdminActions=false");
+}
+
+static async Task TestLogsPageView()
+{
+    InMemorySqliteShim.EnsureRegistered();
+    var tempDir = Path.Combine(Path.GetTempPath(), "lumina-logs-reg-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tempDir);
+    try
+    {
+        using var repo = new ProcessingLogRepository(tempDir, null);
+        for (var i = 1; i <= 20; i++)
+        {
+            var cat = i % 3 == 0 ? LogCategory.Subtitle : (i % 3 == 1 ? LogCategory.IntroSkip : LogCategory.Search);
+            var res = i % 4 == 0 ? LogResult.Failed : (i % 4 == 1 ? LogResult.Success : LogResult.Skipped);
+            repo.AddLog(cat, res, $"测试剧集 {i}", $"处理日志内容 {i}", "动漫库", i, i * 10, $"S01E{i:D2}", durationMs: 1400);
+        }
+
+        var plugin = new Plugin();
+        TestHelpers.SetPluginService(plugin, nameof(Plugin.LogRepository), repo);
+
+        using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+        var defaultOpts = new LogsOptions();
+        Check(defaultOpts.CreateEditContainer() != null, "LogsOptions.CreateEditContainer failed");
+
+        using var view = new LogsPageView(plugin);
+        Check(!view.ShowSave && !view.AllowSave && view.SubCaption == "处理日志", "LogsPageView metadata wrong");
+
+        var refreshes = 0;
+        view.UIViewInfoChanged += (_, _) => refreshes++;
+
+        var opts = (LogsOptions)view.ContentData;
+        Check(opts.LogItemsList.Count == 15 && !opts.PrevPageButton.IsEnabled && opts.NextPageButton.IsEnabled, "Initial logs page should show 15 items");
+        Check(opts.LogItemsList[0].Tag != null && opts.LogItemsList[0].Tag.Text.Contains(" · "), "Log item should have module + result badge");
+        Check(opts.LogItemsList[0].SecondaryText.Contains("耗时 1.4s"), $"Log duration missing: {opts.LogItemsList[0].SecondaryText}");
+
+        // Unchanged AutoPostBack guards -> null no-op
+        Check(await view.RunCommand("", "FilterLogs", "") == null, "Unchanged FilterLogs must return null");
+        Check(await view.RunCommand("", "ChangeLogsPageSize", "") == null, "Unchanged ChangeLogsPageSize must return null");
+
+        // Change page size to 30 via fresh postback options
+        view.ContentData = new LogsOptions { SelectedPageSize = "30", CategoryFilterList = new(), ResultFilterList = new(), PageSizeList = new() };
+        Check(await view.RunCommand("", "ChangeLogsPageSize", "") == view, "ChangeLogsPageSize to 30 failed");
+        opts = (LogsOptions)view.ContentData;
+        Check(opts.LogItemsList.Count == 20 && opts.SelectedPageSize == "30" && !opts.NextPageButton.IsEnabled, "Page size 30 did not load all 20 items");
+        Check(opts.CategoryFilterList.Count == 4 && opts.ResultFilterList.Count == 5 && opts.PageSizeList.Count == 3, "Logs select lists must repopulate on postback");
+
+        // Filter by category = Subtitle
+        opts.SelectedCategory = "Subtitle";
+        Check(await view.RunCommand("", "FilterLogs", "") == view, "FilterLogs by Subtitle failed");
+        opts = (LogsOptions)view.ContentData;
+        Check(opts.LogItemsList.Count == 6 && opts.LogItemsList.All(x => x.Tag.Text.StartsWith("字幕翻译 · ")), $"Expected 6 Subtitle entries, got {opts.LogItemsList.Count}");
+
+        // zh-TW localization check
+        using (LuminaLocalization.UseLanguage(LuminaLanguage.ZhTw))
+        {
+            Check(view.SubCaption == "處理記錄", $"Unexpected ZhTw Logs SubCaption: {view.SubCaption}");
+            Check(await view.RunCommand("", "RefreshLogs", "") == view, "RefreshLogs in ZhTw failed");
+            opts = (LogsOptions)view.ContentData;
+            Check(opts.LogItemsList[0].Tag.Text.StartsWith("字幕翻譯 · "), $"ZhTw log badge missing: {opts.LogItemsList[0].Tag.Text}");
+            Check(opts.ResetFilterButton.Caption == "清空篩選" && opts.PageSizeList[0].Name == "15 筆/頁", "ZhTw logs controls not localized");
+        }
+
+        // ResetLogsFilter restores all 20
+        Check(await view.RunCommand("", "ResetLogsFilter", "") == view, "ResetLogsFilter failed");
+        opts = (LogsOptions)view.ContentData;
+        Check(opts.SelectedCategory == "ALL" && opts.SelectedResult == "ALL" && opts.SearchKeyword == "" && opts.LogItemsList.Count == 20, "ResetLogsFilter failed");
+
+        // ClearLogs empties repository
+        Check(await view.RunCommand("", "ClearLogs", "") == view, "ClearLogs failed");
+        opts = (LogsOptions)view.ContentData;
+        Check(opts.LogItemsList.Count == 1 && opts.LogItemsList[0].PrimaryText == "暂无记录", "ClearLogs did not clear list");
+        Check(refreshes == 0, $"Logs synchronous commands must not emit duplicate UIViewInfoChanged (got {refreshes})");
+    }
+    finally
+    {
+        if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+    }
+}
+
+static void SetPluginService(Plugin plugin, string name, object value) => TestHelpers.SetPluginService(plugin, name, value);
 
 sealed class CallbackProgress(Action<double> callback) : IProgress<double>
 {
@@ -314,10 +792,632 @@ sealed class FakeLlmServer : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         ReleaseFirst.TrySetResult();
         _listener.Close();
-        await _loop;
+        return new ValueTask(_loop);
+    }
+}
+
+static class TestHelpers
+{
+    public static void SetPluginService(Plugin plugin, string name, object? value) =>
+        typeof(Plugin).GetProperty(name)!.SetValue(plugin, value);
+}
+
+sealed class NativeUiFixture : IDisposable
+{
+    private readonly ManualResetEventSlim _scanGate;
+    public string DirectoryPath { get; } = Path.Combine(Path.GetTempPath(), "lumina-native-ui-" + Guid.NewGuid().ToString("N"));
+    public Plugin Plugin { get; }
+    public ConfigurationStore Config { get; }
+    public SubtitleTranslationService SubService { get; }
+    public User AdminUser { get; }
+    public UserDto AdminUserDto { get; }
+    public User AllowedRestrictedUser { get; }
+    public UserDto AllowedRestrictedUserDto { get; }
+    public User DeniedUser { get; }
+    public UserDto DeniedUserDto { get; }
+    public User NoFoldersUser { get; }
+
+    public NativeUiFixture(bool blockLibraryScan, int pagedSeriesEpisodeCount = 1)
+    {
+        Directory.CreateDirectory(DirectoryPath);
+        _scanGate = new ManualResetEventSlim(!blockLibraryScan);
+
+        var subDir = Path.Combine(DirectoryPath, "frieren");
+        Directory.CreateDirectory(subDir);
+        var ep1JaSub = Path.Combine(subDir, "ep1.ja.srt");
+        var ep1EnSub = Path.Combine(subDir, "ep1.en.srt");
+        File.WriteAllText(ep1JaSub, "1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n");
+        File.WriteAllText(ep1EnSub, "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
+        File.WriteAllText(Path.Combine(subDir, "ep1.自动翻译-简体中文.srt"), "1\n00:00:01,000 --> 00:00:02,000\n你好\n");
+
+        var movieDir = Path.Combine(DirectoryPath, "movie");
+        Directory.CreateDirectory(movieDir);
+        File.WriteAllText(Path.Combine(movieDir, "spirited.ja.srt"), "1\n00:00:01,000 --> 00:00:02,000\n千尋\n");
+
+        var animeFolder = new CollectionFolder { InternalId = 1001, Name = "动漫库" };
+        var dramaFolder = new CollectionFolder { InternalId = 1002, Name = "剧集库" };
+
+        var seriesList = new List<Series>
+        {
+            new() { InternalId = 11, Name = "葬送的芙莉莲" },
+            new() { InternalId = 12, Name = "无字幕测试剧" },
+            new() { InternalId = 13, Name = "进击的巨人" },
+            new() { InternalId = 14, Name = "鬼灭之刃" },
+            new() { InternalId = 15, Name = "咒术回战" },
+            new() { InternalId = 16, Name = "链锯人" },
+            new() { InternalId = 21, Name = "绝命毒师" },
+            new() { InternalId = 22, Name = "风骚律师" }
+        };
+
+        var movie = new Movie { InternalId = 501, Name = "千与千寻", Path = Path.Combine(movieDir, "spirited.mkv"), ProductionYear = 2001 };
+
+        var episodes = new List<Episode>
+        {
+            new() { InternalId = 101, SeriesId = 11, SeriesName = "葬送的芙莉莲", Name = "冒险的终点", Path = Path.Combine(subDir, "ep1.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
+            new() { InternalId = 102, SeriesId = 11, SeriesName = "葬送的芙莉莲", Name = "魔法师", Path = Path.Combine(subDir, "ep2.mkv"), ParentIndexNumber = 1, IndexNumber = 2 },
+            new() { InternalId = 103, SeriesId = 12, SeriesName = "无字幕测试剧", Name = "第一集", Path = Path.Combine(DirectoryPath, "nosub.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
+            new() { InternalId = 105, SeriesId = 14, SeriesName = "鬼灭之刃", Name = "残酷", Path = Path.Combine(DirectoryPath, "s14.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
+            new() { InternalId = 106, SeriesId = 15, SeriesName = "咒术回战", Name = "两面宿傩", Path = Path.Combine(DirectoryPath, "s15.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
+            new() { InternalId = 107, SeriesId = 16, SeriesName = "链锯人", Name = "狗与链锯", Path = Path.Combine(DirectoryPath, "s16.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
+            new() { InternalId = 201, SeriesId = 21, SeriesName = "绝命毒师", Name = "Pilot", Path = Path.Combine(DirectoryPath, "s21.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
+            new() { InternalId = 202, SeriesId = 22, SeriesName = "风骚律师", Name = "Uno", Path = Path.Combine(DirectoryPath, "s22.mkv"), ParentIndexNumber = 1, IndexNumber = 1 }
+        };
+
+        for (var i = 1; i <= pagedSeriesEpisodeCount; i++)
+        {
+            episodes.Add(new Episode
+            {
+                InternalId = 300 + i,
+                SeriesId = 13,
+                SeriesName = "进击的巨人",
+                Name = $"第 {i} 集",
+                Path = Path.Combine(DirectoryPath, $"aot_{i}.mkv"),
+                ParentIndexNumber = 1,
+                IndexNumber = i
+            });
+        }
+
+        var allItems = seriesList.Cast<BaseItem>().Concat(episodes).Append(movie).ToList();
+        var byId = allItems.ToDictionary(x => x.InternalId);
+
+        var adminGuid = Guid.NewGuid();
+        var allowedGuid = Guid.NewGuid();
+        var deniedGuid = Guid.NewGuid();
+        var noFoldersGuid = Guid.NewGuid();
+
+        AdminUser = new User { InternalId = 1, Id = adminGuid, Name = "admin" };
+        AdminUserDto = new UserDto { Id = adminGuid.ToString("N"), Name = "admin" };
+        AllowedRestrictedUser = new User { InternalId = 2, Id = allowedGuid, Name = "alice" };
+        AllowedRestrictedUserDto = new UserDto { Id = allowedGuid.ToString("N"), Name = "alice" };
+        DeniedUser = new User { InternalId = 3, Id = deniedGuid, Name = "bob" };
+        DeniedUserDto = new UserDto { Id = deniedGuid.ToString("N"), Name = "bob" };
+        NoFoldersUser = new User { InternalId = 4, Id = noFoldersGuid, Name = "charlie" };
+
+        var policies = new Dictionary<Guid, UserPolicy>
+        {
+            [adminGuid] = new UserPolicy { IsAdministrator = true, EnableAllFolders = true },
+            [allowedGuid] = new UserPolicy { IsAdministrator = false, EnableAllFolders = false, EnabledFolders = new[] { "1001" } },
+            [deniedGuid] = new UserPolicy { IsAdministrator = false, EnableAllFolders = true },
+            [noFoldersGuid] = new UserPolicy { IsAdministrator = false, EnableAllFolders = false, EnabledFolders = Array.Empty<string>() }
+        };
+
+        var users = new[] { AdminUser, AllowedRestrictedUser, DeniedUser, NoFoldersUser };
+        var userManager = StubProxy.Create<IUserManager>((method, args) =>
+        {
+            switch (method.Name)
+            {
+                case "GetUserById":
+                    if (args![0] is Guid g) return users.FirstOrDefault(u => u.Id == g);
+                    if (args[0] is long lid) return users.FirstOrDefault(u => u.InternalId == lid);
+                    if (args[0] is string sid) return users.FirstOrDefault(u => string.Equals(u.Id.ToString("N"), sid, StringComparison.OrdinalIgnoreCase) || string.Equals(u.Id.ToString("D"), sid, StringComparison.OrdinalIgnoreCase));
+                    return null;
+                case "GetUserByName":
+                    return users.FirstOrDefault(u => string.Equals(u.Name, args![0]?.ToString(), StringComparison.OrdinalIgnoreCase));
+                case "GetUserPolicy":
+                    return args![0] is User u && policies.TryGetValue(u.Id, out var p) ? p : new UserPolicy();
+                case "GetUserList":
+                    return users;
+                default:
+                    return StubProxy.EmptyReturn(method.ReturnType);
+            }
+        });
+
+        var library = StubProxy.Create<ILibraryManager>((method, args) =>
+        {
+            switch (method.Name)
+            {
+                case "GetItemById":
+                {
+                    var id = Convert.ToInt64(args![0]);
+                    return byId.TryGetValue(id, out var found) ? found : null;
+                }
+                case "GetItemList":
+                case "QueryItems":
+                {
+                    var q = (InternalItemsQuery)args![0]!;
+                    if (q.IncludeItemTypes != null && q.IncludeItemTypes.Contains("Series") && string.IsNullOrEmpty(q.SearchTerm) && q.User == null)
+                    {
+                        _scanGate.Wait(TimeSpan.FromSeconds(5));
+                    }
+
+                    IEnumerable<BaseItem> matches = allItems;
+                    if (q.IncludeItemTypes != null && q.IncludeItemTypes.Length > 0)
+                    {
+                        var types = new HashSet<string>(q.IncludeItemTypes, StringComparer.OrdinalIgnoreCase);
+                        matches = matches.Where(x =>
+                            (x is Series && types.Contains("Series")) ||
+                            (x is Episode && types.Contains("Episode")) ||
+                            (x is Movie && types.Contains("Movie")));
+                    }
+
+                    if (q.AncestorIds != null && q.AncestorIds.Length > 0)
+                    {
+                        var ancestors = new HashSet<long>(q.AncestorIds);
+                        matches = matches.Where(x => x is Episode e && ancestors.Contains(e.SeriesId));
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(q.SearchTerm))
+                    {
+                        matches = matches.Where(x => (x.Name ?? "").Contains(q.SearchTerm, StringComparison.OrdinalIgnoreCase));
+                    }
+
+                    var arr = matches.ToArray();
+                    return method.Name == "QueryItems"
+                        ? new QueryResult<BaseItem> { Items = arr, TotalRecordCount = arr.Length }
+                        : arr;
+                }
+                case "GetCollectionFolders":
+                {
+                    var item = args![0] as BaseItem;
+                    var sid = item is Episode ep ? ep.SeriesId : (item?.InternalId ?? 0);
+                    return (sid >= 20 && sid < 30) ? new[] { dramaFolder } : new[] { animeFolder };
+                }
+                case "GetVirtualFolders":
+                {
+                    if (args != null && args.Length > 0 && args[0] is User u && policies.TryGetValue(u.Id, out var pol) && !pol.EnableAllFolders)
+                    {
+                        var enabled = new HashSet<string>(pol.EnabledFolders ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+                        var vfList = new List<VirtualFolderInfo>();
+                        if (enabled.Contains("1001")) vfList.Add(new VirtualFolderInfo { ItemId = "1001", Name = "动漫库" });
+                        if (enabled.Contains("1002")) vfList.Add(new VirtualFolderInfo { ItemId = "1002", Name = "剧集库" });
+                        return vfList;
+                    }
+
+                    return new List<VirtualFolderInfo>
+                    {
+                        new() { ItemId = "1001", Name = "动漫库" },
+                        new() { ItemId = "1002", Name = "剧集库" }
+                    };
+                }
+                default:
+                    return StubProxy.EmptyReturn(method.ReturnType);
+            }
+        });
+
+        var analyzedChapters = new List<ChapterInfo>
+        {
+            new() { MarkerType = MarkerType.IntroStart, StartPositionTicks = TimeSpan.FromSeconds(10).Ticks },
+            new() { MarkerType = MarkerType.IntroEnd, StartPositionTicks = TimeSpan.FromSeconds(100).Ticks },
+            new() { MarkerType = MarkerType.CreditsStart, StartPositionTicks = TimeSpan.FromMinutes(22).Ticks }
+        };
+        var itemRepo = StubProxy.Create<IItemRepository>((method, args) =>
+        {
+            if (method.Name == "GetChapters" && args![0] is BaseItem bi && (bi.InternalId == 101 || bi.InternalId == 201))
+            {
+                return new List<ChapterInfo>(analyzedChapters);
+            }
+
+            return StubProxy.EmptyReturn(method.ReturnType);
+        });
+
+        var mediaSourceManager = StubProxy.Create<IMediaSourceManager>((method, args) =>
+        {
+            if (method.Name == "GetMediaStreams" && args != null && args.Length > 0 && Convert.ToInt64(args[0]) == 101)
+            {
+                return new List<MediaStream>
+                {
+                    new()
+                    {
+                        Type = MediaStreamType.Subtitle,
+                        IsExternal = false,
+                        Index = 3,
+                        Codec = "ass",
+                        Language = "eng",
+                        Title = "English Signs"
+                    }
+                };
+            }
+
+            return StubProxy.EmptyReturn(method.ReturnType);
+        });
+
+        Config = new ConfigurationStore(DirectoryPath, null);
+        Config.Update(c =>
+        {
+            c.EnableSubtitleTranslation = true;
+            c.SubtitleApiBaseUrl = "http://127.0.0.1:1/v1";
+            c.SubtitleApiKey = "test-key";
+            c.SubtitleModelName = "test-model";
+            c.DashboardSeriesPageSize = 6;
+            c.SubtitleAllowedUserIds = allowedGuid.ToString("N");
+        });
+
+        SubService = new SubtitleTranslationService(library, null, mediaSourceManager, Config, null, DirectoryPath, null);
+
+        Plugin = new Plugin();
+        TestHelpers.SetPluginService(Plugin, nameof(Plugin.LibraryManager), library);
+        TestHelpers.SetPluginService(Plugin, nameof(Plugin.ItemRepository), itemRepo);
+        TestHelpers.SetPluginService(Plugin, nameof(Plugin.UserManager), userManager);
+        TestHelpers.SetPluginService(Plugin, nameof(Plugin.ConfigStore), Config);
+        TestHelpers.SetPluginService(Plugin, nameof(Plugin.SubtitleTranslationService), SubService);
+    }
+
+    public void ReleaseScan() => _scanGate.Set();
+
+    public void Dispose()
+    {
+        _scanGate.Set();
+        SubService.Dispose();
+        _scanGate.Dispose();
+        if (Directory.Exists(DirectoryPath))
+        {
+            Directory.Delete(DirectoryPath, true);
+        }
+    }
+}
+
+/// <summary>
+/// Portable managed in-memory SQLitePCL.pretty assembly emitted via Reflection.Emit so
+/// ProcessingLogRepository and LogsPageView regression tests run without external sqlite3 binaries.
+/// </summary>
+public static class InMemorySqliteShim
+{
+    private static int _registered;
+    private static readonly ConcurrentDictionary<string, List<LogRow>> Tables = new(StringComparer.OrdinalIgnoreCase);
+
+    public sealed class LogRow
+    {
+        public long Id;
+        public long CreatedAt;
+        public string Category = "";
+        public string Result = "";
+        public string LibraryName = "";
+        public long SeriesId;
+        public string SeriesName = "";
+        public long EpisodeId;
+        public string EpisodeLabel = "";
+        public string Content = "";
+        public long DurationMs;
+    }
+
+    public sealed class StmtState
+    {
+        public string DbPath = "";
+        public string Sql = "";
+        public Dictionary<int, object?> Params = new();
+        public List<object?[]>? Results;
+        public int Cursor = -1;
+        public bool Executed;
+    }
+
+    public static object OpenDb(string path)
+    {
+        Tables.GetOrAdd(path, _ => new List<LogRow>());
+        return path;
+    }
+
+    public static void CloseDb(object state) { }
+
+    public static void ExecuteSql(object connState, string sql)
+    {
+        var dbPath = (string)connState;
+        if (sql.StartsWith("DELETE FROM processing_logs", StringComparison.OrdinalIgnoreCase))
+        {
+            var rows = Tables.GetOrAdd(dbPath, _ => new List<LogRow>());
+            lock (rows) rows.Clear();
+        }
+    }
+
+    public static object PrepareSql(object connState, string sql) => new StmtState { DbPath = (string)connState, Sql = sql };
+    public static void BindValue(object stmtState, int index, object? value) => ((StmtState)stmtState).Params[index] = value;
+
+    public static bool StepStmt(object stmtObj)
+    {
+        var st = (StmtState)stmtObj;
+        if (!st.Executed)
+        {
+            st.Executed = true;
+            var rows = Tables.GetOrAdd(st.DbPath, _ => new List<LogRow>());
+            lock (rows)
+            {
+                if (st.Sql.StartsWith("INSERT INTO processing_logs", StringComparison.OrdinalIgnoreCase))
+                {
+                    var nextId = rows.Count == 0 ? 1 : rows[^1].Id + 1;
+                    rows.Add(new LogRow
+                    {
+                        Id = nextId,
+                        CreatedAt = Convert.ToInt64(st.Params[0] ?? 0L),
+                        Category = Convert.ToString(st.Params[1]) ?? "",
+                        Result = Convert.ToString(st.Params[2]) ?? "",
+                        LibraryName = Convert.ToString(st.Params[3]) ?? "",
+                        SeriesId = Convert.ToInt64(st.Params[4] ?? 0L),
+                        SeriesName = Convert.ToString(st.Params[5]) ?? "",
+                        EpisodeId = Convert.ToInt64(st.Params[6] ?? 0L),
+                        EpisodeLabel = Convert.ToString(st.Params[7]) ?? "",
+                        Content = Convert.ToString(st.Params[8]) ?? "",
+                        DurationMs = Convert.ToInt64(st.Params[9] ?? 0L)
+                    });
+                    st.Results = new List<object?[]>();
+                }
+                else if (st.Sql.StartsWith("SELECT COUNT(*)", StringComparison.OrdinalIgnoreCase))
+                {
+                    var filtered = ApplyFilters(rows, st.Sql, st.Params, out _);
+                    st.Results = new List<object?[]> { new object?[] { (long)filtered.Count } };
+                }
+                else if (st.Sql.StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var filtered = ApplyFilters(rows, st.Sql, st.Params, out var nextParamIdx);
+                    var limit = st.Params.TryGetValue(nextParamIdx, out var l) ? Convert.ToInt32(l) : 100;
+                    var offset = st.Params.TryGetValue(nextParamIdx + 1, out var o) ? Convert.ToInt32(o) : 0;
+                    st.Results = filtered
+                        .OrderByDescending(r => r.Id)
+                        .Skip(offset)
+                        .Take(limit)
+                        .Select(r => new object?[] { r.Id, r.CreatedAt, r.Category, r.Result, r.LibraryName, r.SeriesId, r.SeriesName, r.EpisodeId, r.EpisodeLabel, r.Content, r.DurationMs })
+                        .ToList();
+                }
+                else
+                {
+                    st.Results = new List<object?[]>();
+                }
+            }
+        }
+
+        st.Cursor++;
+        return st.Results != null && st.Cursor < st.Results.Count;
+    }
+
+    private static List<LogRow> ApplyFilters(List<LogRow> rows, string sql, Dictionary<int, object?> prm, out int nextIdx)
+    {
+        IEnumerable<LogRow> q = rows;
+        var idx = 0;
+        if (sql.Contains("category = ?", StringComparison.OrdinalIgnoreCase))
+        {
+            var cat = Convert.ToString(prm[idx++]) ?? "";
+            q = q.Where(r => string.Equals(r.Category, cat, StringComparison.OrdinalIgnoreCase));
+        }
+        if (sql.Contains("result = ?", StringComparison.OrdinalIgnoreCase))
+        {
+            var res = Convert.ToString(prm[idx++]) ?? "";
+            q = q.Where(r => string.Equals(r.Result, res, StringComparison.OrdinalIgnoreCase));
+        }
+        if (sql.Contains("LIKE ?", StringComparison.OrdinalIgnoreCase))
+        {
+            var pattern = (Convert.ToString(prm[idx]) ?? "").Trim('%');
+            idx += 4;
+            q = q.Where(r =>
+                r.SeriesName.Contains(pattern, StringComparison.OrdinalIgnoreCase) ||
+                r.EpisodeLabel.Contains(pattern, StringComparison.OrdinalIgnoreCase) ||
+                r.LibraryName.Contains(pattern, StringComparison.OrdinalIgnoreCase) ||
+                r.Content.Contains(pattern, StringComparison.OrdinalIgnoreCase));
+        }
+        nextIdx = idx;
+        return q.ToList();
+    }
+
+    public static bool ColIsNull(object st, int col) => ((StmtState)st).Results![((StmtState)st).Cursor][col] == null;
+    public static long ColInt64(object st, int col) => Convert.ToInt64(((StmtState)st).Results![((StmtState)st).Cursor][col] ?? 0L);
+    public static int ColInt(object st, int col) => Convert.ToInt32(((StmtState)st).Results![((StmtState)st).Cursor][col] ?? 0);
+    public static double ColDouble(object st, int col) => Convert.ToDouble(((StmtState)st).Results![((StmtState)st).Cursor][col] ?? 0.0);
+    public static string ColString(object st, int col) => Convert.ToString(((StmtState)st).Results![((StmtState)st).Cursor][col]) ?? "";
+    public static byte[] ColBlob(object st, int col) => ((StmtState)st).Results![((StmtState)st).Cursor][col] as byte[] ?? Array.Empty<byte>();
+
+    public static void EnsureRegistered()
+    {
+        if (Interlocked.Exchange(ref _registered, 1) != 0) return;
+
+        var ab = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("SQLitePCL.pretty"), AssemblyBuilderAccess.Run);
+        var mb = ab.DefineDynamicModule("SQLitePCL.pretty");
+
+        // 1. ConnectionFlags enum
+        var flagsEnum = mb.DefineEnum("SQLitePCL.pretty.ConnectionFlags", TypeAttributes.Public, typeof(int));
+        flagsEnum.DefineLiteral("ReadWrite", 2);
+        flagsEnum.DefineLiteral("Create", 4);
+        flagsEnum.DefineLiteral("FullMutex", 65536);
+        var flagsType = flagsEnum.CreateType()!;
+
+        // 2. IDatabaseConnection : IDisposable
+        var iDbConn = mb.DefineType("SQLitePCL.pretty.IDatabaseConnection", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract, null, new[] { typeof(IDisposable) });
+        var iDbConnType = iDbConn.CreateType()!;
+
+        // 3. IBindParameter
+        var iBind = mb.DefineType("SQLitePCL.pretty.IBindParameter", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        var mBindStr = iBind.DefineMethod("Bind", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(void), new[] { typeof(string) });
+        var mBindLong = iBind.DefineMethod("Bind", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(void), new[] { typeof(long) });
+        var mBindInt = iBind.DefineMethod("Bind", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(void), new[] { typeof(int) });
+        var mBindDbl = iBind.DefineMethod("Bind", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(void), new[] { typeof(double) });
+        var mBindBytes = iBind.DefineMethod("Bind", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(void), new[] { typeof(byte[]) });
+        var mBindNull = iBind.DefineMethod("BindNull", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(void), Type.EmptyTypes);
+        var iBindType = iBind.CreateType()!;
+
+        // 4. IResultSet
+        var iRs = mb.DefineType("SQLitePCL.pretty.IResultSet", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        var mRsNull = iRs.DefineMethod("IsDBNull", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(bool), new[] { typeof(int) });
+        var mRsLong = iRs.DefineMethod("GetInt64", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(long), new[] { typeof(int) });
+        var mRsInt = iRs.DefineMethod("GetInt", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(int), new[] { typeof(int) });
+        var mRsDbl = iRs.DefineMethod("GetDouble", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(double), new[] { typeof(int) });
+        var mRsStr = iRs.DefineMethod("GetString", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(string), new[] { typeof(int) });
+        var mRsBlob = iRs.DefineMethod("GetBlob", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(byte[]), new[] { typeof(int) });
+        var iRsType = iRs.CreateType()!;
+
+        // 5. BindParamImpl : IBindParameter
+        var bindImpl = mb.DefineType("SQLitePCL.pretty.BindParamImpl", TypeAttributes.Public | TypeAttributes.Sealed, typeof(object), new[] { iBindType });
+        var bpState = bindImpl.DefineField("_st", typeof(object), FieldAttributes.Private);
+        var bpIdx = bindImpl.DefineField("_idx", typeof(int), FieldAttributes.Private);
+        var bpCtor = bindImpl.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, new[] { typeof(object), typeof(int) });
+        var il = bpCtor.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes)!);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Stfld, bpState);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_2); il.Emit(OpCodes.Stfld, bpIdx);
+        il.Emit(OpCodes.Ret);
+
+        var bindHelper = typeof(InMemorySqliteShim).GetMethod(nameof(BindValue))!;
+        void EmitBind(MethodInfo ifaceMethod, Type[] paramTypes, Type? boxType)
+        {
+            var m = bindImpl.DefineMethod(ifaceMethod.Name, MethodAttributes.Public | MethodAttributes.Virtual, typeof(void), paramTypes);
+            var g = m.GetILGenerator();
+            g.Emit(OpCodes.Ldarg_0); g.Emit(OpCodes.Ldfld, bpState);
+            g.Emit(OpCodes.Ldarg_0); g.Emit(OpCodes.Ldfld, bpIdx);
+            if (paramTypes.Length == 0) { g.Emit(OpCodes.Ldnull); }
+            else
+            {
+                g.Emit(OpCodes.Ldarg_1);
+                if (boxType != null) g.Emit(OpCodes.Box, boxType);
+            }
+            g.Emit(OpCodes.Call, bindHelper);
+            g.Emit(OpCodes.Ret);
+            bindImpl.DefineMethodOverride(m, ifaceMethod);
+        }
+        EmitBind(mBindStr, new[] { typeof(string) }, null);
+        EmitBind(mBindLong, new[] { typeof(long) }, typeof(long));
+        EmitBind(mBindInt, new[] { typeof(int) }, typeof(int));
+        EmitBind(mBindDbl, new[] { typeof(double) }, typeof(double));
+        EmitBind(mBindBytes, new[] { typeof(byte[]) }, null);
+        EmitBind(mBindNull, Type.EmptyTypes, null);
+        var bindImplType = bindImpl.CreateType()!;
+
+        // 6. BindParameterOrderedDictionary
+        var bindDict = mb.DefineType("SQLitePCL.pretty.BindParameterOrderedDictionary", TypeAttributes.Public | TypeAttributes.Sealed);
+        var bdState = bindDict.DefineField("_st", typeof(object), FieldAttributes.Private);
+        var bdCtor = bindDict.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, new[] { typeof(object) });
+        il = bdCtor.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes)!);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Stfld, bdState);
+        il.Emit(OpCodes.Ret);
+        var bdItemProp = bindDict.DefineProperty("Item", PropertyAttributes.None, iBindType, new[] { typeof(int) });
+        var bdGet = bindDict.DefineMethod("get_Item", MethodAttributes.Public | MethodAttributes.SpecialName, iBindType, new[] { typeof(int) });
+        il = bdGet.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, bdState);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Newobj, bindImplType.GetConstructor(new[] { typeof(object), typeof(int) })!);
+        il.Emit(OpCodes.Ret);
+        bdItemProp.SetGetMethod(bdGet);
+        var bindDictType = bindDict.CreateType()!;
+
+        // 7. IStatement : IEnumerator<IResultSet>, IDisposable
+        var iEnumRsType = typeof(IEnumerator<>).MakeGenericType(iRsType);
+        var iStmt = mb.DefineType("SQLitePCL.pretty.IStatement", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract, null, new[] { iEnumRsType, typeof(IDisposable) });
+        var pBindParams = iStmt.DefineProperty("BindParameters", PropertyAttributes.None, bindDictType, Type.EmptyTypes);
+        var mGetBindParams = iStmt.DefineMethod("get_BindParameters", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual | MethodAttributes.SpecialName, bindDictType, Type.EmptyTypes);
+        pBindParams.SetGetMethod(mGetBindParams);
+        var iStmtType = iStmt.CreateType()!;
+
+        // 8. ResultSetImpl : IResultSet
+        var rsImpl = mb.DefineType("SQLitePCL.pretty.ResultSetImpl", TypeAttributes.Public | TypeAttributes.Sealed, typeof(object), new[] { iRsType });
+        var rsState = rsImpl.DefineField("_st", typeof(object), FieldAttributes.Private);
+        var rsCtor = rsImpl.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, new[] { typeof(object) });
+        il = rsCtor.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes)!);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Stfld, rsState);
+        il.Emit(OpCodes.Ret);
+        void EmitRs(MethodInfo ifaceMethod, string helperName)
+        {
+            var m = rsImpl.DefineMethod(ifaceMethod.Name, MethodAttributes.Public | MethodAttributes.Virtual, ifaceMethod.ReturnType, new[] { typeof(int) });
+            var g = m.GetILGenerator();
+            g.Emit(OpCodes.Ldarg_0); g.Emit(OpCodes.Ldfld, rsState);
+            g.Emit(OpCodes.Ldarg_1);
+            g.Emit(OpCodes.Call, typeof(InMemorySqliteShim).GetMethod(helperName)!);
+            g.Emit(OpCodes.Ret);
+            rsImpl.DefineMethodOverride(m, ifaceMethod);
+        }
+        EmitRs(mRsNull, nameof(ColIsNull)); EmitRs(mRsLong, nameof(ColInt64)); EmitRs(mRsInt, nameof(ColInt));
+        EmitRs(mRsDbl, nameof(ColDouble)); EmitRs(mRsStr, nameof(ColString)); EmitRs(mRsBlob, nameof(ColBlob));
+        var rsImplType = rsImpl.CreateType()!;
+
+        // 9. ConnImpl : IDatabaseConnection
+        var connImpl = mb.DefineType("SQLitePCL.pretty.ConnImpl", TypeAttributes.Public | TypeAttributes.Sealed, typeof(object), new[] { iDbConnType });
+        var connState = connImpl.DefineField("State", typeof(object), FieldAttributes.Public);
+        var connCtor = connImpl.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, new[] { typeof(object) });
+        il = connCtor.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes)!);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Stfld, connState);
+        il.Emit(OpCodes.Ret);
+        var mConnDisp = connImpl.DefineMethod("Dispose", MethodAttributes.Public | MethodAttributes.Virtual, typeof(void), Type.EmptyTypes);
+        il = mConnDisp.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, connState);
+        il.Emit(OpCodes.Call, typeof(InMemorySqliteShim).GetMethod(nameof(CloseDb))!);
+        il.Emit(OpCodes.Ret);
+        connImpl.DefineMethodOverride(mConnDisp, typeof(IDisposable).GetMethod("Dispose")!);
+        var connImplType = connImpl.CreateType()!;
+
+        // 10. StmtImpl : IStatement
+        var stmtImpl = mb.DefineType("SQLitePCL.pretty.StmtImpl", TypeAttributes.Public | TypeAttributes.Sealed, typeof(object), new[] { iStmtType });
+        var stState = stmtImpl.DefineField("_st", typeof(object), FieldAttributes.Private);
+        var stRs = stmtImpl.DefineField("_rs", iRsType, FieldAttributes.Private);
+        var stBp = stmtImpl.DefineField("_bp", bindDictType, FieldAttributes.Private);
+        var stmtCtor = stmtImpl.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, new[] { typeof(object) });
+        il = stmtCtor.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes)!);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Stfld, stState);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Newobj, rsImplType.GetConstructor(new[] { typeof(object) })!); il.Emit(OpCodes.Stfld, stRs);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Newobj, bindDictType.GetConstructor(new[] { typeof(object) })!); il.Emit(OpCodes.Stfld, stBp);
+        il.Emit(OpCodes.Ret);
+
+        var mStmtBp = stmtImpl.DefineMethod("get_BindParameters", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.SpecialName, bindDictType, Type.EmptyTypes);
+        il = mStmtBp.GetILGenerator(); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, stBp); il.Emit(OpCodes.Ret);
+        stmtImpl.DefineMethodOverride(mStmtBp, mGetBindParams);
+
+        var mMoveNext = stmtImpl.DefineMethod("MoveNext", MethodAttributes.Public | MethodAttributes.Virtual, typeof(bool), Type.EmptyTypes);
+        il = mMoveNext.GetILGenerator(); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, stState); il.Emit(OpCodes.Call, typeof(InMemorySqliteShim).GetMethod(nameof(StepStmt))!); il.Emit(OpCodes.Ret);
+        stmtImpl.DefineMethodOverride(mMoveNext, typeof(IEnumerator).GetMethod("MoveNext")!);
+
+        var mCurrGen = stmtImpl.DefineMethod("get_Current", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.SpecialName, iRsType, Type.EmptyTypes);
+        il = mCurrGen.GetILGenerator(); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, stRs); il.Emit(OpCodes.Ret);
+        stmtImpl.DefineMethodOverride(mCurrGen, iEnumRsType.GetProperty("Current")!.GetGetMethod()!);
+
+        var mCurrObj = stmtImpl.DefineMethod("System.Collections.IEnumerator.get_Current", MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.SpecialName, typeof(object), Type.EmptyTypes);
+        il = mCurrObj.GetILGenerator(); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, stRs); il.Emit(OpCodes.Ret);
+        stmtImpl.DefineMethodOverride(mCurrObj, typeof(IEnumerator).GetProperty("Current")!.GetGetMethod()!);
+
+        var mReset = stmtImpl.DefineMethod("Reset", MethodAttributes.Public | MethodAttributes.Virtual, typeof(void), Type.EmptyTypes);
+        il = mReset.GetILGenerator(); il.Emit(OpCodes.Ret);
+        stmtImpl.DefineMethodOverride(mReset, typeof(IEnumerator).GetMethod("Reset")!);
+
+        var mStmtDisp = stmtImpl.DefineMethod("Dispose", MethodAttributes.Public | MethodAttributes.Virtual, typeof(void), Type.EmptyTypes);
+        il = mStmtDisp.GetILGenerator(); il.Emit(OpCodes.Ret);
+        stmtImpl.DefineMethodOverride(mStmtDisp, typeof(IDisposable).GetMethod("Dispose")!);
+        var stmtImplType = stmtImpl.CreateType()!;
+
+        // 11. SQLite3.Open
+        var sqlite3 = mb.DefineType("SQLitePCL.pretty.SQLite3", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+        var mOpen = sqlite3.DefineMethod("Open", MethodAttributes.Public | MethodAttributes.Static, iDbConnType, new[] { typeof(string), flagsType, typeof(string), typeof(bool) });
+        il = mOpen.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Call, typeof(InMemorySqliteShim).GetMethod(nameof(OpenDb))!);
+        il.Emit(OpCodes.Newobj, connImplType.GetConstructor(new[] { typeof(object) })!);
+        il.Emit(OpCodes.Ret);
+        sqlite3.CreateType();
+
+        // 12. DatabaseConnection.Execute & PrepareStatement
+        var dbConn = mb.DefineType("SQLitePCL.pretty.DatabaseConnection", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+        var mExec = dbConn.DefineMethod("Execute", MethodAttributes.Public | MethodAttributes.Static, typeof(void), new[] { iDbConnType, typeof(string) });
+        il = mExec.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Castclass, connImplType); il.Emit(OpCodes.Ldfld, connImplType.GetField("State")!);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Call, typeof(InMemorySqliteShim).GetMethod(nameof(ExecuteSql))!);
+        il.Emit(OpCodes.Ret);
+
+        var mPrep = dbConn.DefineMethod("PrepareStatement", MethodAttributes.Public | MethodAttributes.Static, iStmtType, new[] { iDbConnType, typeof(string) });
+        il = mPrep.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Castclass, connImplType); il.Emit(OpCodes.Ldfld, connImplType.GetField("State")!);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Call, typeof(InMemorySqliteShim).GetMethod(nameof(PrepareSql))!);
+        il.Emit(OpCodes.Newobj, stmtImplType.GetConstructor(new[] { typeof(object) })!);
+        il.Emit(OpCodes.Ret);
+        dbConn.CreateType();
     }
 }
