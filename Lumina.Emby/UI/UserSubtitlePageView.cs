@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Emby.Web.GenericEdit.Elements;
 using Emby.Web.GenericEdit.Elements.List;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Plugins.UI;
 using MediaBrowser.Model.Plugins.UI.Views;
 using Lumina.Emby.Common;
 using Lumina.Emby.Configuration;
@@ -36,7 +39,7 @@ namespace Lumina.Emby.UI
         // MUST NOT be "字幕翻译" / "字幕翻譯" to avoid Web-UI detectPages() collision with admin Subtitle Settings tab.
         public override string SubCaption => NativeUiLocalization.T("userSub.subCaption");
 
-        public new UserDto User
+        public override UserDto User
         {
             get => base.User;
             set
@@ -109,7 +112,10 @@ namespace Lumina.Emby.UI
             }
 
             RefreshOptionsInPlace();
-            RaiseUIViewInfoChanged();
+            if (Volatile.Read(ref _disposed) == 0)
+            {
+                RaiseUIViewInfoChanged();
+            }
         }
 
         public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
@@ -138,6 +144,12 @@ namespace Lumina.Emby.UI
                     return Task.FromResult<IPluginUIView>(null);
                 }
 
+                var domainUser = ResolveDomainUser();
+                if (!DashboardDataService.CanUserAccessSeries(domainUser, seriesId, _plugin))
+                {
+                    throw new EmbyUserException(NativeUiLocalization.T("seriesDlg.folderDenied", lang), null);
+                }
+
                 return Task.FromResult<IPluginUIView>(
                     new SeriesEpisodesDialogView(_plugin, seriesId, allowAdminActions: false, user: User));
             }
@@ -148,6 +160,12 @@ namespace Lumina.Emby.UI
                 if (mediaItemId <= 0)
                 {
                     return Task.FromResult<IPluginUIView>(null);
+                }
+
+                var domainUser = ResolveDomainUser();
+                if (!DashboardDataService.CanUserAccessItemId(domainUser, mediaItemId, _plugin))
+                {
+                    throw new EmbyUserException(NativeUiLocalization.T("seriesDlg.folderDenied", lang), null);
                 }
 
                 return Task.FromResult<IPluginUIView>(
@@ -179,59 +197,79 @@ namespace Lumina.Emby.UI
 
         public override void OnDialogResult(IPluginUIView dialogView, bool completedOk, object data)
         {
-            if (Volatile.Read(ref _disposed) != 0)
+            try
             {
-                return;
-            }
-
-            var shouldRefresh = false;
-            var lang = LuminaLocalization.GetCurrentLanguage();
-
-            if (completedOk && dialogView is EpisodeTranslateDialogView epDlg)
-            {
-                lock (_uiLock)
+                if (Volatile.Read(ref _disposed) != 0)
                 {
-                    if (epDlg.SubmittedJob != null || !string.IsNullOrWhiteSpace(epDlg.ResultMessage))
+                    return;
+                }
+
+                var shouldRefresh = false;
+                var lang = LuminaLocalization.GetCurrentLanguage();
+
+                if (dialogView is EpisodeTranslateDialogView epDlg)
+                {
+                    if (completedOk || epDlg.SubmittedFailed)
                     {
-                        _feedbackMessage = !string.IsNullOrWhiteSpace(epDlg.ResultMessage)
-                            ? epDlg.ResultMessage
-                            : NativeUiLocalization.Format(lang, "epDlg.submitted", epDlg.SubmittedJob?.EpisodeLabel ?? string.Empty);
-                        _feedbackLevel = epDlg.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                        lock (_uiLock)
+                        {
+                            if (epDlg.SubmittedJob != null || !string.IsNullOrWhiteSpace(epDlg.ResultMessage))
+                            {
+                                _feedbackMessage = !string.IsNullOrWhiteSpace(epDlg.ResultMessage)
+                                    ? epDlg.ResultMessage
+                                    : NativeUiLocalization.Format(lang, "epDlg.submitted", epDlg.SubmittedJob?.EpisodeLabel ?? string.Empty);
+                                _feedbackLevel = epDlg.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                                shouldRefresh = true;
+                            }
+                        }
+                    }
+                }
+                else if (dialogView is SeriesEpisodesDialogView serDlg)
+                {
+                    if (serDlg.HasMutated || !string.IsNullOrWhiteSpace(serDlg.LastFeedbackMessage))
+                    {
+                        lock (_uiLock)
+                        {
+                            if (!string.IsNullOrWhiteSpace(serDlg.LastFeedbackMessage))
+                            {
+                                _feedbackMessage = serDlg.LastFeedbackMessage;
+                                _feedbackLevel = serDlg.LastFeedbackLevel != ItemStatus.None
+                                    ? serDlg.LastFeedbackLevel
+                                    : (serDlg.HasMutated ? ItemStatus.Succeeded : ItemStatus.None);
+                            }
+                        }
+
                         shouldRefresh = true;
                     }
                 }
-            }
-            else if (dialogView is SeriesEpisodesDialogView serDlg)
-            {
-                if (serDlg.HasMutated || !string.IsNullOrWhiteSpace(serDlg.LastFeedbackMessage))
+                else if (completedOk && data is string msg && !string.IsNullOrWhiteSpace(msg))
                 {
                     lock (_uiLock)
                     {
-                        if (!string.IsNullOrWhiteSpace(serDlg.LastFeedbackMessage))
-                        {
-                            _feedbackMessage = serDlg.LastFeedbackMessage;
-                            _feedbackLevel = ItemStatus.Succeeded;
-                        }
+                        _feedbackMessage = msg;
+                        _feedbackLevel = ItemStatus.Succeeded;
+                        shouldRefresh = true;
                     }
-
-                    shouldRefresh = true;
                 }
-            }
-            else if (completedOk && data is string msg && !string.IsNullOrWhiteSpace(msg))
-            {
-                lock (_uiLock)
+
+                if (shouldRefresh)
                 {
-                    _feedbackMessage = msg;
-                    _feedbackLevel = ItemStatus.Succeeded;
-                    shouldRefresh = true;
+                    RefreshOptionsInPlace();
+                    RaiseUIViewInfoChanged();
                 }
             }
-
-            if (shouldRefresh)
+            finally
             {
-                RefreshOptionsInPlace();
-                RaiseUIViewInfoChanged();
+                if (!ReferenceEquals(dialogView, this))
+                {
+                    (dialogView as IDisposable)?.Dispose();
+                }
             }
+        }
+
+        private User ResolveDomainUser()
+        {
+            return DashboardDataService.ResolveUserFromDto(User, _plugin);
         }
 
         private void EnsureAuthorized(LuminaLanguage lang)
@@ -252,11 +290,12 @@ namespace Lumina.Emby.UI
                 ContentData = opts;
 
                 var cfg = _plugin?.ConfigStore?.Current ?? new PluginConfiguration();
-                var subSnap = _plugin?.SubtitleTranslationService?.ProgressTracker?.GetSnapshot()
-                              ?? new SubtitleOverallSnapshot();
-                var activeJobs = DashboardDataService.GetActiveSubtitleJobs(language: lang, plugin: _plugin);
+                var domainUser = ResolveDomainUser();
+                var activeJobs = domainUser != null
+                    ? DashboardDataService.GetActiveSubtitleJobs(language: lang, plugin: _plugin, user: domainUser)
+                    : new List<SubtitleJobSnapshot>();
 
-                // Status card
+                // Status card (strictly scoped to jobs accessible to the current user)
                 if (!cfg.EnableSubtitleTranslation)
                 {
                     opts.StatusCard = new StatusItem(
@@ -264,17 +303,20 @@ namespace Lumina.Emby.UI
                         NativeUiLocalization.T("userSub.statusDisabled", lang),
                         ItemStatus.Warning);
                 }
-                else if (subSnap.IsRunning || activeJobs.Count > 0)
+                else if (activeJobs.Count > 0)
                 {
+                    var runningCount = activeJobs.Count(j => string.Equals(j.State, "Running", StringComparison.OrdinalIgnoreCase));
+                    var queuedCount = Math.Max(0, activeJobs.Count - runningCount);
+                    var avgPercent = (int)Math.Round(activeJobs.Average(j => Math.Clamp(j.Percent, 0, 100)));
                     opts.StatusCard = new StatusItem(
                         NativeUiLocalization.T("userSub.statusLabel", lang),
                         NativeUiLocalization.Format(
                             lang,
                             "userSub.statusRunning",
-                            Math.Max(subSnap.ActiveCount, activeJobs.Count),
-                            subSnap.RunningCount,
-                            subSnap.QueuedCount,
-                            subSnap.Percent),
+                            activeJobs.Count,
+                            runningCount,
+                            queuedCount,
+                            avgPercent),
                         ItemStatus.InProgress);
                 }
                 else
@@ -312,7 +354,7 @@ namespace Lumina.Emby.UI
                     opts.ActiveJobsList.Add(new GenericListItem(
                         IconNames.translate,
                         title,
-                        $"{stage}{batchDetail} ({job.Percent}% · {LuminaLocalization.Format(lang, "dash.elapsed", sec)})")
+                        $"{stage}{batchDetail} ({job.Percent}% · {FormatElapsed(sec, lang)})")
                     {
                         IconMode = ItemListIconMode.SmallInCircle,
                         Status = ItemStatus.InProgress,
@@ -335,7 +377,6 @@ namespace Lumina.Emby.UI
 
                 // Media search results scoped strictly to the resolved domain user
                 opts.MediaResultsList.Clear();
-                var domainUser = DashboardDataService.ResolveUserFromDto(User, _plugin);
                 if (domainUser == null)
                 {
                     opts.ResultsCaption.Caption = NativeUiLocalization.Format(lang, "userSub.resultsCaptionRecent", 0);
@@ -449,6 +490,17 @@ namespace Lumina.Emby.UI
             }
         }
 
+        private static string FormatElapsed(int elapsedSeconds, LuminaLanguage lang)
+        {
+            var safe = Math.Max(0, elapsedSeconds);
+            if (safe >= 60)
+            {
+                return LuminaLocalization.Format(lang, "dash.elapsedMin", safe / 60, safe % 60);
+            }
+
+            return LuminaLocalization.Format(lang, "dash.elapsed", safe);
+        }
+
         private static long ParseTrailingId(string commandId, string data, string itemId)
         {
             if (!string.IsNullOrWhiteSpace(commandId))
@@ -487,6 +539,10 @@ namespace Lumina.Emby.UI
             if (_plugin?.SubtitleTranslationService?.ProgressTracker != null)
             {
                 _plugin.SubtitleTranslationService.ProgressTracker.ProgressUpdated -= OnSubtitleProgressUpdated;
+            }
+
+            lock (_uiLock)
+            {
             }
 
             base.Dispose();

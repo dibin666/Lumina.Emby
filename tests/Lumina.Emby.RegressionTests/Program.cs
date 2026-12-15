@@ -44,7 +44,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("SeriesEpisodesDialogView pagination, admin vs non-admin actions and nested EpisodeTranslateDialogView", TestSeriesEpisodesDialogView),
     ("EpisodeTranslateDialogView Episode/Movie tracks, FilterEpisodeSubLang guard and OnOkCommand validation/submission", TestEpisodeTranslateDialogView),
     ("UserSubtitlePageController security/registration and UserSubtitlePageView search, dialogs and Web-UI non-collision", TestUserSubtitleControllerAndPageView),
-    ("LogsPageView filtering, SelectedPageSize, reset, clear and zh-TW localization", TestLogsPageView)
+    ("LogsPageView filtering, SelectedPageSize, reset, clear and zh-TW localization", TestLogsPageView),
+    ("Audit regression guards: layout order, VisibleCondition, virtual User, dialog disposal, folder access, cache invalidation race, feedback levels and elapsed format", TestAuditBlockerAndPolishFixes)
 };
 var failures = 0;
 foreach (var (name, run) in tests)
@@ -684,6 +685,376 @@ static async Task TestLogsPageView()
     }
 }
 
+static async Task TestAuditBlockerAndPolishFixes()
+{
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+
+    // 1. BLOCKER 1 & POLISH 2: DashboardOptions contiguous 3-status order & explicit [VisibleCondition] on captions
+    {
+        var dashProps = typeof(DashboardOptions)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(p => p.GetCustomAttribute<System.ComponentModel.BrowsableAttribute>()?.Browsable != false)
+            .OrderBy(p => p.MetadataToken)
+            .Select(p => p.Name)
+            .ToList();
+
+        var idxDet = dashProps.IndexOf(nameof(DashboardOptions.DetectionStatus));
+        var idxSub = dashProps.IndexOf(nameof(DashboardOptions.SubtitleStatus));
+        var idxSearch = dashProps.IndexOf(nameof(DashboardOptions.SearchIndexStatus));
+        var idxProg = dashProps.IndexOf(nameof(DashboardOptions.OverallProgress));
+        var idxActCap = dashProps.IndexOf(nameof(DashboardOptions.ActiveCaption));
+        var idxActList = dashProps.IndexOf(nameof(DashboardOptions.ActiveTasksList));
+
+        Check(idxDet >= 0 && idxSub == idxDet + 1 && idxSearch == idxSub + 1,
+            $"DashboardOptions 3 status cards must be contiguous (got det={idxDet}, sub={idxSub}, search={idxSearch})");
+        Check(idxProg > idxSearch && idxActCap > idxSearch && idxActList > idxSearch,
+            $"OverallProgress/ActiveCaption/ActiveTasksList must follow SearchIndexStatus (got search={idxSearch}, prog={idxProg}, cap={idxActCap}, list={idxActList})");
+
+        var dashCapCond = typeof(DashboardOptions).GetProperty(nameof(DashboardOptions.ActiveCaption))!
+            .GetCustomAttribute<VisibleConditionAttribute>();
+        Check(dashCapCond != null, "DashboardOptions.ActiveCaption must declare [VisibleCondition]");
+        Check(new DashboardOptions().CreateEditContainer() != null, "DashboardOptions.CreateEditContainer failed after layout/VisibleCondition update");
+
+        var userCapCond = typeof(UserSubtitleOptions).GetProperty(nameof(UserSubtitleOptions.ActiveJobsCaption))!
+            .GetCustomAttribute<VisibleConditionAttribute>();
+        Check(userCapCond != null, "UserSubtitleOptions.ActiveJobsCaption must declare [VisibleCondition]");
+        Check(new UserSubtitleOptions().CreateEditContainer() != null, "UserSubtitleOptions.CreateEditContainer failed after VisibleCondition update");
+    }
+
+    // 2. BLOCKER 3: Polymorphic IPluginUIView.User dispatch on UserSubtitlePageView
+    {
+        using var fx = new NativeUiFixture(blockLibraryScan: false);
+        var baseUserProp = typeof(PluginPageViewBase).GetProperty(nameof(PluginPageViewBase.User))!;
+        Check(baseUserProp.GetSetMethod()!.IsVirtual && !baseUserProp.GetSetMethod()!.IsFinal,
+            "PluginPageViewBase.User must be virtual");
+
+        using var polyView = new UserSubtitlePageView(fx.Plugin);
+        var initialOpts = (UserSubtitleOptions)polyView.ContentData;
+        Check(initialOpts.MediaResultsList.Count == 1 && initialOpts.MediaResultsList[0].PrimaryText == "暂无可浏览媒体",
+            "Unbound UserSubtitlePageView should show empty state before User assignment");
+
+        IPluginUIView uiView = polyView;
+        uiView.User = fx.AllowedRestrictedUserDto;
+        var boundOpts = (UserSubtitleOptions)polyView.ContentData;
+        Check(boundOpts.MediaResultsList.Count >= 2 &&
+              boundOpts.MediaResultsList.All(i => !i.PrimaryText.Contains("绝命毒师")) &&
+              boundOpts.MediaResultsList.All(i => i.PrimaryText != "暂无可浏览媒体"),
+            "Setting IPluginUIView.User must dispatch polymorphically to UserSubtitlePageView.User and refresh media list");
+    }
+
+    // 3. BLOCKER 4: SeriesEpisodesDialogView unsubscribes on OnCancelCommand/Cancel and parent OnDialogResult disposes dialog
+    {
+        using var fx = new NativeUiFixture(blockLibraryScan: false);
+        DashboardDataService.ClearDashboardCache();
+
+        void TriggerProgressTick(string jobId, int pct)
+        {
+            fx.SubService.ProgressTracker.RegisterJob(new SubtitleJobSnapshot
+            {
+                JobId = jobId,
+                SeriesId = 11,
+                EpisodeId = 101,
+                SeriesName = "葬送的芙莉莲",
+                LibraryName = "动漫库",
+                EpisodeLabel = "S01E01",
+                State = "Running",
+                Stage = $"AI 翻译第 {pct}/100 批",
+                Percent = pct
+            });
+            fx.SubService.ProgressTracker.CompleteJob(jobId, "Completed");
+        }
+
+        // 3a. OnCancelCommand unsubscribes while preserving HasMutated/LastFeedbackMessage/LastFeedbackLevel
+        var cancelCmdDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: true, user: fx.AdminUserDto);
+        var cancelCmdTicks = 0;
+        cancelCmdDlg.UIViewInfoChanged += (_, _) => cancelCmdTicks++;
+        TriggerProgressTick("tick-open-1", 10);
+        Check(cancelCmdTicks > 0, "Open SeriesEpisodesDialogView should receive progress updates");
+        Check(await cancelCmdDlg.RunCommand("", "ToggleSeriesAutoFromDialog", "") == cancelCmdDlg, "Toggle before OnCancelCommand failed");
+        await cancelCmdDlg.OnCancelCommand();
+        Check(cancelCmdDlg.HasMutated && !string.IsNullOrWhiteSpace(cancelCmdDlg.LastFeedbackMessage) && cancelCmdDlg.LastFeedbackLevel == ItemStatus.Succeeded,
+            "OnCancelCommand must preserve HasMutated/LastFeedbackMessage/LastFeedbackLevel for parent OnDialogResult");
+        cancelCmdTicks = 0;
+        TriggerProgressTick("tick-after-oncancel", 20);
+        Check(cancelCmdTicks == 0, $"SeriesEpisodesDialogView leaked ProgressUpdated subscription after OnCancelCommand (ticks={cancelCmdTicks})");
+
+        // 3b. Cancel unsubscribes cleanly
+        var cancelDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: true, user: fx.AdminUserDto);
+        var cancelTicks = 0;
+        cancelDlg.UIViewInfoChanged += (_, _) => cancelTicks++;
+        await cancelDlg.Cancel();
+        TriggerProgressTick("tick-after-cancel", 30);
+        Check(cancelTicks == 0, $"SeriesEpisodesDialogView leaked ProgressUpdated subscription after Cancel (ticks={cancelTicks})");
+
+        // 3c. DashboardPageView.OnDialogResult disposes dialog
+        using var dashView = new DashboardPageView(fx.Plugin) { User = fx.AdminUserDto };
+        var dashChildDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: true, user: fx.AdminUserDto);
+        var dashChildTicks = 0;
+        dashChildDlg.UIViewInfoChanged += (_, _) => dashChildTicks++;
+        dashView.OnDialogResult(dashChildDlg, completedOk: false, data: null);
+        TriggerProgressTick("tick-after-dash-result", 40);
+        Check(dashChildTicks == 0, $"DashboardPageView.OnDialogResult did not dispose dialog (ticks={dashChildTicks})");
+
+        // 3d. UserSubtitlePageView.OnDialogResult disposes dialog
+        using var userView = new UserSubtitlePageView(fx.Plugin, fx.AllowedRestrictedUserDto);
+        var userChildDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: false, user: fx.AllowedRestrictedUserDto);
+        var userChildTicks = 0;
+        userChildDlg.UIViewInfoChanged += (_, _) => userChildTicks++;
+        userView.OnDialogResult(userChildDlg, completedOk: false, data: null);
+        TriggerProgressTick("tick-after-user-result", 50);
+        Check(userChildTicks == 0, $"UserSubtitlePageView.OnDialogResult did not dispose dialog (ticks={userChildTicks})");
+    }
+
+    // 4. BLOCKER 5 & POLISH 4: Non-admin folder-access enforcement & elapsed >= 60s formatting
+    {
+        using var fx = new NativeUiFixture(blockLibraryScan: false);
+
+        // 4a. CanUserAccessSeries / CanUserAccessItem / GetSeriesDetails
+        Check(DashboardDataService.CanUserAccessSeries(fx.AllowedRestrictedUser, 11, fx.Plugin), "Restricted user should access allowed series 11");
+        Check(!DashboardDataService.CanUserAccessSeries(fx.AllowedRestrictedUser, 21, fx.Plugin), "Restricted user must NOT access disallowed series 21");
+        Check(!DashboardDataService.CanUserAccessSeries(fx.NoFoldersUser, 11, fx.Plugin), "NoFoldersUser must NOT access series 11");
+        Check(DashboardDataService.CanUserAccessSeries(fx.AdminUser, 21, fx.Plugin), "AdminUser should access series 21");
+
+        var deniedDetails = DashboardDataService.GetSeriesDetails(21, LuminaLanguage.ZhCn, fx.Plugin, fx.AllowedRestrictedUser);
+        Check(deniedDetails.Episodes.Count == 0 && deniedDetails.TotalEpisodes == 0 && deniedDetails.TranslatableEpisodesCount == 0 &&
+              deniedDetails.SeriesName != "绝命毒师" && deniedDetails.LibraryName != "剧集库",
+            $"GetSeriesDetails leaked unauthorized series metadata/episodes: name={deniedDetails.SeriesName}, lib={deniedDetails.LibraryName}, eps={deniedDetails.Episodes.Count}");
+
+        var noFolderDetails = DashboardDataService.GetSeriesDetails(11, LuminaLanguage.ZhCn, fx.Plugin, fx.NoFoldersUser);
+        Check(noFolderDetails.Episodes.Count == 0 && noFolderDetails.SeriesName != "葬送的芙莉莲",
+            "GetSeriesDetails must return empty snapshot for NoFoldersUser");
+
+        var allowedDetails = DashboardDataService.GetSeriesDetails(11, LuminaLanguage.ZhCn, fx.Plugin, fx.AllowedRestrictedUser);
+        Check(allowedDetails.SeriesName == "葬送的芙莉莲" && allowedDetails.Episodes.Count == 2,
+            "GetSeriesDetails must allow authorized series for restricted user");
+
+        // 4b. SeriesEpisodesDialogView rejects TranslateSeriesFromDialog & OpenEpisodeTranslate on unauthorized series/episode
+        using var unauthSerDlg = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 21, allowAdminActions: false, user: fx.AllowedRestrictedUserDto);
+        var unauthOpts = (SeriesEpisodesDialogOptions)unauthSerDlg.ContentData;
+        Check(!unauthOpts.DynamicTitle.Contains("绝命毒师") && !unauthOpts.TranslateSeriesButton.IsEnabled,
+            "Unauthorized SeriesEpisodesDialogView must not leak title or enable TranslateSeriesButton");
+
+        Check(await unauthSerDlg.RunCommand("", "TranslateSeriesFromDialog", "") == unauthSerDlg,
+            "Unauthorized TranslateSeriesFromDialog should return dialog with failure feedback");
+        unauthOpts = (SeriesEpisodesDialogOptions)unauthSerDlg.ContentData;
+        Check(!unauthSerDlg.HasMutated && unauthSerDlg.LastFeedbackLevel == ItemStatus.Failed &&
+              unauthOpts.HasFeedback && unauthOpts.FeedbackStatus.Status == ItemStatus.Failed &&
+              fx.SubService.ProgressTracker.GetActiveJobsForEpisode(201).Count == 0,
+            "Unauthorized TranslateSeriesFromDialog must deny without mutating or queueing jobs");
+
+        var threwOpenUnauthEp = false;
+        try { await unauthSerDlg.RunCommand("", "OpenEpisodeTranslate:201", ""); }
+        catch (EmbyUserException) { threwOpenUnauthEp = true; }
+        Check(threwOpenUnauthEp, "Unauthorized OpenEpisodeTranslate must throw EmbyUserException");
+
+        // 4c. UserSubtitlePageView rejects opening unauthorized series/episode directly
+        using var restrictedPage = new UserSubtitlePageView(fx.Plugin, fx.AllowedRestrictedUserDto);
+        var threwPageSeries = false;
+        try { await restrictedPage.RunCommand("", "UserSubOpenSeries:21", ""); }
+        catch (EmbyUserException) { threwPageSeries = true; }
+        Check(threwPageSeries, "UserSubOpenSeries on unauthorized series must throw EmbyUserException");
+
+        var threwPageEp = false;
+        try { await restrictedPage.RunCommand("", "UserSubOpenEpisode:201", ""); }
+        catch (EmbyUserException) { threwPageEp = true; }
+        Check(threwPageEp, "UserSubOpenEpisode on unauthorized episode must throw EmbyUserException");
+
+        // 4d. GetActiveSubtitleJobs folder filtering + UserSubtitlePageView elapsed >= 60s formatting
+        fx.SubService.ProgressTracker.RegisterJob(new SubtitleJobSnapshot
+        {
+            JobId = "job-allowed-1001",
+            SeriesId = 11,
+            EpisodeId = 101,
+            SeriesName = "葬送的芙莉莲",
+            LibraryName = "动漫库",
+            EpisodeLabel = "S01E01",
+            State = "Running",
+            Stage = "AI 翻译第 2/4 批",
+            Percent = 50,
+            StartedAt = DateTimeOffset.UtcNow.AddSeconds(-125)
+        });
+        fx.SubService.ProgressTracker.RegisterJob(new SubtitleJobSnapshot
+        {
+            JobId = "job-denied-1002",
+            SeriesId = 21,
+            EpisodeId = 201,
+            SeriesName = "绝命毒师",
+            LibraryName = "剧集库",
+            EpisodeLabel = "S01E01",
+            State = "Running",
+            Stage = "AI 翻译第 1/2 批",
+            Percent = 30,
+            StartedAt = DateTimeOffset.UtcNow.AddSeconds(-20)
+        });
+
+        try
+        {
+            var restrictedJobs = DashboardDataService.GetActiveSubtitleJobs(language: LuminaLanguage.ZhCn, plugin: fx.Plugin, user: fx.AllowedRestrictedUser);
+            Check(restrictedJobs.Count == 1 && restrictedJobs[0].JobId == "job-allowed-1001",
+                $"GetActiveSubtitleJobs leaked unauthorized library jobs: [{string.Join(",", restrictedJobs.Select(j => j.JobId))}]");
+
+            var noFolderJobs = DashboardDataService.GetActiveSubtitleJobs(language: LuminaLanguage.ZhCn, plugin: fx.Plugin, user: fx.NoFoldersUser);
+            Check(noFolderJobs.Count == 0, "GetActiveSubtitleJobs must return 0 jobs for NoFoldersUser");
+
+            var adminJobs = DashboardDataService.GetActiveSubtitleJobs(language: LuminaLanguage.ZhCn, plugin: fx.Plugin, user: fx.AdminUser);
+            Check(adminJobs.Count == 2, $"Admin should see both active jobs, got {adminJobs.Count}");
+
+            Check(await restrictedPage.RunCommand("", "UserSubRefresh", "") == restrictedPage, "UserSubRefresh failed");
+            var pageOpts = (UserSubtitleOptions)restrictedPage.ContentData;
+            Check(pageOpts.HasActiveJobs && pageOpts.ActiveJobsList.Count == 1 &&
+                  pageOpts.ActiveJobsList[0].PrimaryText.Contains("葬送的芙莉莲") &&
+                  !pageOpts.ActiveJobsList[0].PrimaryText.Contains("绝命毒师"),
+                "UserSubtitlePageView.ActiveJobsList must show only accessible library jobs");
+            Check(pageOpts.StatusCard.StatusText.Contains("1 项"),
+                $"UserSubtitlePageView.StatusCard leaked unauthorized job count: {pageOpts.StatusCard.StatusText}");
+            Check(pageOpts.ActiveJobsList[0].SecondaryText.Contains("已用 2m") &&
+                  !pageOpts.ActiveJobsList[0].SecondaryText.Contains("已用 125s"),
+                $"UserSubtitlePageView must format elapsed >= 60s with dash.elapsedMin: {pageOpts.ActiveJobsList[0].SecondaryText}");
+
+            // Complete allowed job so only disallowed job remains active -> restricted user sees ready state & 0 active jobs
+            fx.SubService.ProgressTracker.CompleteJob("job-allowed-1001", "Completed");
+            Check(await restrictedPage.RunCommand("", "UserSubRefresh", "") == restrictedPage, "UserSubRefresh after completing allowed job failed");
+            pageOpts = (UserSubtitleOptions)restrictedPage.ContentData;
+            Check(!pageOpts.HasActiveJobs && pageOpts.ActiveJobsList.Count == 0 && pageOpts.StatusCard.Status == ItemStatus.Succeeded,
+                $"Hidden job in disallowed library leaked into StatusCard/ActiveJobsList: status={pageOpts.StatusCard.Status}, text={pageOpts.StatusCard.StatusText}");
+        }
+        finally
+        {
+            fx.SubService.ProgressTracker.CompleteJob("job-allowed-1001", "Completed");
+            fx.SubService.ProgressTracker.CompleteJob("job-denied-1002", "Completed");
+        }
+    }
+
+    // 5. POLISH 1: Mid-flight cache invalidation generation counter & follow-up refresh
+    {
+        var scan1Entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scan1Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scan2Entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scan2Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scanCount = 0;
+
+        using var fx = new NativeUiFixture(blockLibraryScan: false, onSeriesScan: () =>
+        {
+            var n = Interlocked.Increment(ref scanCount);
+            if (n == 1)
+            {
+                scan1Entered.TrySetResult();
+                scan1Release.Task.Wait(TimeSpan.FromSeconds(5));
+            }
+            else if (n == 2)
+            {
+                scan2Entered.TrySetResult();
+                scan2Release.Task.Wait(TimeSpan.FromSeconds(5));
+            }
+        });
+
+        DashboardDataService.ClearDashboardCache();
+        var updatedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnCacheUpdated(object? s, EventArgs e) => updatedTcs.TrySetResult();
+        DashboardDataService.OverviewCacheUpdated += OnCacheUpdated;
+        try
+        {
+            var cold = DashboardDataService.GetDashboardOverviewImmediate(language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+            Check(!cold.IsCacheReady && cold.IsCacheWarming, "Expected cold warming snapshot");
+
+            await scan1Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Invalidate mid-flight while scan #1 is running
+            DashboardDataService.InvalidateDashboardCache();
+            scan1Release.TrySetResult();
+
+            // Follow-up scan #2 must automatically start, and scan #1 must NOT have stamped LastCacheBuiltAt fresh
+            await scan2Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(DashboardDataService.LastCacheBuiltAt == null,
+                "Mid-flight invalidated scan #1 must NOT stamp _cacheBuiltAt as fresh");
+            Check(Volatile.Read(ref scanCount) == 2,
+                $"Expected follow-up scan #2 after mid-flight invalidation, got scanCount={Volatile.Read(ref scanCount)}");
+
+            scan2Release.TrySetResult();
+            await updatedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await WaitUntil(() => !DashboardDataService.IsOverviewCacheWarming);
+            Check(DashboardDataService.LastCacheBuiltAt.HasValue && DashboardDataService.IsOverviewCacheReady,
+                "Follow-up scan #2 must stamp _cacheBuiltAt fresh once generation stabilizes");
+        }
+        finally
+        {
+            scan1Release.TrySetResult();
+            scan2Release.TrySetResult();
+            DashboardDataService.OverviewCacheUpdated -= OnCacheUpdated;
+        }
+    }
+
+    // 6. POLISH 3: Benign RefreshSeriesDialog non-leak & feedback level propagation to both parents
+    {
+        using var fx = new NativeUiFixture(blockLibraryScan: false);
+        DashboardDataService.ClearDashboardCache();
+        // Warm cache synchronously so DashboardPageView starts cleanly
+        DashboardDataService.GetDashboardOverview(forceRefresh: true, allowBlockingBuild: true, language: LuminaLanguage.ZhCn, plugin: fx.Plugin);
+
+        using var cleanUserView = new UserSubtitlePageView(fx.Plugin, fx.AllowedRestrictedUserDto);
+        using var cleanDashView = new DashboardPageView(fx.Plugin) { User = fx.AdminUserDto };
+
+        // 6a. Benign RefreshSeriesDialog keeps feedback inside dialog and does NOT leak onto parent
+        var refreshDlg1 = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: false, user: fx.AllowedRestrictedUserDto);
+        Check(await refreshDlg1.RunCommand("", "RefreshSeriesDialog", "") == refreshDlg1, "RefreshSeriesDialog failed");
+        var refreshOpts = (SeriesEpisodesDialogOptions)refreshDlg1.ContentData;
+        Check(refreshOpts.HasFeedback && refreshOpts.FeedbackStatus.StatusText.Contains("已刷新"),
+            "RefreshSeriesDialog should still display feedback inside the dialog");
+        Check(string.IsNullOrEmpty(refreshDlg1.LastFeedbackMessage) && !refreshDlg1.HasMutated,
+            $"Benign RefreshSeriesDialog must not set LastFeedbackMessage (got '{refreshDlg1.LastFeedbackMessage}')");
+
+        cleanUserView.OnDialogResult(refreshDlg1, completedOk: false, data: null);
+        Check(!((UserSubtitleOptions)cleanUserView.ContentData).HasFeedback,
+            "Benign RefreshSeriesDialog leaked feedback onto UserSubtitlePageView");
+
+        var refreshDlg2 = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: true, user: fx.AdminUserDto);
+        await refreshDlg2.RunCommand("", "RefreshSeriesDialog", "");
+        cleanDashView.OnDialogResult(refreshDlg2, completedOk: false, data: null);
+        Check(!((DashboardOptions)cleanDashView.ContentData).HasOperationFeedback,
+            "Benign RefreshSeriesDialog leaked feedback onto DashboardPageView");
+
+        // 6b. Failed SeriesEpisodesDialogView feedback propagates ItemStatus.Failed (not hardcoded Succeeded/None)
+        var failedDlg1 = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: false, user: fx.AllowedRestrictedUserDto);
+        await failedDlg1.RunCommand("", "ToggleSeriesAutoFromDialog", "");
+        Check(failedDlg1.LastFeedbackLevel == ItemStatus.Failed && !string.IsNullOrWhiteSpace(failedDlg1.LastFeedbackMessage),
+            "Failed dialog action must expose LastFeedbackLevel == Failed");
+
+        cleanUserView.OnDialogResult(failedDlg1, completedOk: false, data: null);
+        var userOptsAfterFail = (UserSubtitleOptions)cleanUserView.ContentData;
+        Check(userOptsAfterFail.HasFeedback && userOptsAfterFail.FeedbackStatus.Status == ItemStatus.Failed,
+            $"UserSubtitlePageView must propagate LastFeedbackLevel=Failed (got {userOptsAfterFail.FeedbackStatus.Status})");
+
+        var failedDlg2 = new SeriesEpisodesDialogView(fx.Plugin, seriesId: 11, allowAdminActions: false, user: fx.AllowedRestrictedUserDto);
+        await failedDlg2.RunCommand("", "ToggleSeriesAutoFromDialog", "");
+        cleanDashView.OnDialogResult(failedDlg2, completedOk: false, data: null);
+        var dashOptsAfterFail = (DashboardOptions)cleanDashView.ContentData;
+        Check(dashOptsAfterFail.HasOperationFeedback && dashOptsAfterFail.OperationFeedbackStatus.Status == ItemStatus.Failed,
+            $"DashboardPageView must propagate LastFeedbackLevel=Failed (got {dashOptsAfterFail.OperationFeedbackStatus.Status})");
+
+        // 6c. EpisodeTranslateDialogView with SubmittedFailed propagates ItemStatus.Failed
+        var unauthEpDlg1 = new EpisodeTranslateDialogView(fx.Plugin, episodeId: 201, user: fx.AllowedRestrictedUserDto);
+        var epFailedThrew = false;
+        try { await unauthEpDlg1.OnOkCommand("", "OK", ""); }
+        catch (EmbyUserException) { epFailedThrew = true; }
+        Check(epFailedThrew && unauthEpDlg1.SubmittedFailed && !string.IsNullOrWhiteSpace(unauthEpDlg1.ResultMessage),
+            "EpisodeTranslateDialogView submitting unauthorized folder item must set SubmittedFailed=true and throw EmbyUserException");
+
+        using var userViewForEpFail = new UserSubtitlePageView(fx.Plugin, fx.AllowedRestrictedUserDto);
+        userViewForEpFail.OnDialogResult(unauthEpDlg1, completedOk: false, data: null);
+        var epFailUserOpts = (UserSubtitleOptions)userViewForEpFail.ContentData;
+        Check(epFailUserOpts.HasFeedback && epFailUserOpts.FeedbackStatus.Status == ItemStatus.Failed,
+            $"UserSubtitlePageView must propagate EpisodeTranslateDialogView.SubmittedFailed (got {epFailUserOpts.FeedbackStatus.Status})");
+
+        var unauthEpDlg2 = new EpisodeTranslateDialogView(fx.Plugin, episodeId: 201, user: fx.AllowedRestrictedUserDto);
+        try { await unauthEpDlg2.OnOkCommand("", "OK", ""); } catch (EmbyUserException) { }
+        using var dashViewForEpFail = new DashboardPageView(fx.Plugin) { User = fx.AdminUserDto };
+        dashViewForEpFail.OnDialogResult(unauthEpDlg2, completedOk: false, data: null);
+        var epFailDashOpts = (DashboardOptions)dashViewForEpFail.ContentData;
+        Check(epFailDashOpts.HasOperationFeedback && epFailDashOpts.OperationFeedbackStatus.Status == ItemStatus.Failed,
+            $"DashboardPageView must propagate EpisodeTranslateDialogView.SubmittedFailed (got {epFailDashOpts.OperationFeedbackStatus.Status})");
+    }
+}
+
 static void SetPluginService(Plugin plugin, string name, object value) => TestHelpers.SetPluginService(plugin, name, value);
 
 sealed class CallbackProgress(Action<double> callback) : IProgress<double>
@@ -821,7 +1192,7 @@ sealed class NativeUiFixture : IDisposable
     public UserDto DeniedUserDto { get; }
     public User NoFoldersUser { get; }
 
-    public NativeUiFixture(bool blockLibraryScan, int pagedSeriesEpisodeCount = 1)
+    public NativeUiFixture(bool blockLibraryScan, int pagedSeriesEpisodeCount = 1, Action? onSeriesScan = null)
     {
         Directory.CreateDirectory(DirectoryPath);
         _scanGate = new ManualResetEventSlim(!blockLibraryScan);
@@ -833,6 +1204,10 @@ sealed class NativeUiFixture : IDisposable
         File.WriteAllText(ep1JaSub, "1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n");
         File.WriteAllText(ep1EnSub, "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
         File.WriteAllText(Path.Combine(subDir, "ep1.自动翻译-简体中文.srt"), "1\n00:00:01,000 --> 00:00:02,000\n你好\n");
+
+        var dramaDir = Path.Combine(DirectoryPath, "breakingbad");
+        Directory.CreateDirectory(dramaDir);
+        File.WriteAllText(Path.Combine(dramaDir, "s21.en.srt"), "1\n00:00:01,000 --> 00:00:02,000\nSay my name\n");
 
         var movieDir = Path.Combine(DirectoryPath, "movie");
         Directory.CreateDirectory(movieDir);
@@ -863,7 +1238,7 @@ sealed class NativeUiFixture : IDisposable
             new() { InternalId = 105, SeriesId = 14, SeriesName = "鬼灭之刃", Name = "残酷", Path = Path.Combine(DirectoryPath, "s14.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
             new() { InternalId = 106, SeriesId = 15, SeriesName = "咒术回战", Name = "两面宿傩", Path = Path.Combine(DirectoryPath, "s15.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
             new() { InternalId = 107, SeriesId = 16, SeriesName = "链锯人", Name = "狗与链锯", Path = Path.Combine(DirectoryPath, "s16.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
-            new() { InternalId = 201, SeriesId = 21, SeriesName = "绝命毒师", Name = "Pilot", Path = Path.Combine(DirectoryPath, "s21.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
+            new() { InternalId = 201, SeriesId = 21, SeriesName = "绝命毒师", Name = "Pilot", Path = Path.Combine(dramaDir, "s21.mkv"), ParentIndexNumber = 1, IndexNumber = 1 },
             new() { InternalId = 202, SeriesId = 22, SeriesName = "风骚律师", Name = "Uno", Path = Path.Combine(DirectoryPath, "s22.mkv"), ParentIndexNumber = 1, IndexNumber = 1 }
         };
 
@@ -941,6 +1316,7 @@ sealed class NativeUiFixture : IDisposable
                     var q = (InternalItemsQuery)args![0]!;
                     if (q.IncludeItemTypes != null && q.IncludeItemTypes.Contains("Series") && string.IsNullOrEmpty(q.SearchTerm) && q.User == null)
                     {
+                        onSeriesScan?.Invoke();
                         _scanGate.Wait(TimeSpan.FromSeconds(5));
                     }
 

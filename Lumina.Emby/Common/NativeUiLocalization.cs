@@ -40,6 +40,7 @@ namespace Lumina.Emby.Common
             ["seriesDlg.autoToggledOn"] = ("已为「{0}」开启自动翻译。", "已為「{0}」開啟自動翻譯。"),
             ["seriesDlg.autoToggledOff"] = ("已为「{0}」关闭自动翻译。", "已為「{0}」關閉自動翻譯。"),
             ["seriesDlg.adminOnly"] = ("仅管理员可执行该操作。", "僅管理員可執行該操作。"),
+            ["seriesDlg.folderDenied"] = ("当前账号无权访问该媒体库或剧集。", "目前帳號無權存取該媒體庫或劇集。"),
             ["seriesDlg.refreshed"] = ("已刷新单集列表。", "已重新整理單集清單。"),
             ["seriesDlg.noTranslatable"] = ("该剧集暂无可翻译的文本字幕。", "該劇集暫無可翻譯的文字字幕。"),
             ["seriesDlg.tag.translating"] = ("翻译中 {0}%", "翻譯中 {0}%"),

@@ -20,7 +20,7 @@ namespace Lumina.Emby.UI
         public virtual string Caption => "Lumina.Emby";
         public virtual string SubCaption => string.Empty;
         public IEditableObject ContentData { get; set; }
-        public UserDto User { get; set; }
+        public virtual UserDto User { get; set; }
         public string RedirectViewUrl { get; set; }
 
         public virtual bool ShowSave { get; set; } = true;
@@ -63,6 +63,7 @@ namespace Lumina.Emby.UI
 
         public virtual void Dispose()
         {
+            UIViewInfoChanged = null;
         }
     }
 }
