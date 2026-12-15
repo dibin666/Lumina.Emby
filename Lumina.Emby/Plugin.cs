@@ -43,7 +43,8 @@ namespace Lumina.Emby
             Instance = this;
             _uiPages = new List<IPluginUIPageController>
             {
-                new MainPageController(this)
+                new MainPageController(this),
+                new UserSubtitlePageController(this)
             };
         }
 
