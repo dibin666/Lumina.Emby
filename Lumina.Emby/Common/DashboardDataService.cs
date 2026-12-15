@@ -275,7 +275,9 @@ namespace Lumina.Emby.Common
         private static readonly TimeSpan OverviewCacheTtl = TimeSpan.FromSeconds(60);
         private static List<CachedLibraryBucket> _cachedLibraries;
         private static DateTimeOffset _cacheBuiltAt = DateTimeOffset.MinValue;
-        private static int _cacheRefreshInFlight;
+        private static long _cacheGeneration;
+        private static long _clearGeneration;
+        private static bool _cacheRefreshInFlight;
 
         /// <summary>
         /// Raised on a background thread whenever a background dashboard overview cache warm-up completes.
@@ -294,7 +296,16 @@ namespace Lumina.Emby.Common
             }
         }
 
-        public static bool IsOverviewCacheWarming => Volatile.Read(ref _cacheRefreshInFlight) != 0;
+        public static bool IsOverviewCacheWarming
+        {
+            get
+            {
+                lock (OverviewCacheLock)
+                {
+                    return _cacheRefreshInFlight;
+                }
+            }
+        }
 
         public static DateTimeOffset? LastCacheBuiltAt
         {
@@ -311,6 +322,7 @@ namespace Lumina.Emby.Common
         {
             lock (OverviewCacheLock)
             {
+                _cacheGeneration++;
                 _cacheBuiltAt = DateTimeOffset.MinValue;
             }
         }
@@ -319,6 +331,8 @@ namespace Lumina.Emby.Common
         {
             lock (OverviewCacheLock)
             {
+                _cacheGeneration++;
+                _clearGeneration++;
                 _cachedLibraries = null;
                 _cacheBuiltAt = DateTimeOffset.MinValue;
             }
@@ -326,27 +340,96 @@ namespace Lumina.Emby.Common
 
         public static bool WarmDashboardCacheInBackground(Plugin plugin = null)
         {
-            if (Interlocked.CompareExchange(ref _cacheRefreshInFlight, 1, 0) != 0)
+            long queuedClearGen;
+            lock (OverviewCacheLock)
             {
-                return false;
+                if (_cacheRefreshInFlight)
+                {
+                    return false;
+                }
+
+                _cacheRefreshInFlight = true;
+                queuedClearGen = _clearGeneration;
             }
 
             var targetPlugin = plugin ?? Plugin.Instance;
             _ = Task.Run(() =>
             {
                 var updated = false;
+                var ownsRefreshSlot = true;
                 try
                 {
-                    var built = TryBuildLibraryBucketsSnapshot(targetPlugin ?? Plugin.Instance);
-                    if (built != null)
+                    const int maxPasses = 2;
+                    for (var pass = 0; pass < maxPasses; pass++)
                     {
+                        long startGen;
+                        long startClearGen;
                         lock (OverviewCacheLock)
                         {
-                            _cachedLibraries = built;
-                            _cacheBuiltAt = DateTimeOffset.UtcNow;
+                            if (_clearGeneration != queuedClearGen)
+                            {
+                                _cacheRefreshInFlight = false;
+                                ownsRefreshSlot = false;
+                                break;
+                            }
+
+                            startGen = _cacheGeneration;
+                            startClearGen = _clearGeneration;
                         }
 
-                        updated = true;
+                        var built = TryBuildLibraryBucketsSnapshot(targetPlugin ?? Plugin.Instance);
+                        if (built == null)
+                        {
+                            lock (OverviewCacheLock)
+                            {
+                                _cacheRefreshInFlight = false;
+                                ownsRefreshSlot = false;
+                            }
+
+                            break;
+                        }
+
+                        var needFollowUp = false;
+                        lock (OverviewCacheLock)
+                        {
+                            if (_clearGeneration != startClearGen)
+                            {
+                                // Cache was explicitly cleared mid-flight; discard pre-clear snapshot.
+                                _cacheRefreshInFlight = false;
+                                ownsRefreshSlot = false;
+                                break;
+                            }
+
+                            var invalidatedMidFlight = _cacheGeneration != startGen;
+                            _cachedLibraries = built;
+                            if (invalidatedMidFlight)
+                            {
+                                // Keep stale so mid-flight mutations are never masked for OverviewCacheTtl.
+                                _cacheBuiltAt = DateTimeOffset.MinValue;
+                                needFollowUp = pass + 1 < maxPasses;
+                            }
+                            else
+                            {
+                                _cacheBuiltAt = DateTimeOffset.UtcNow;
+                                updated = true;
+                            }
+
+                            if (!needFollowUp)
+                            {
+                                _cacheRefreshInFlight = false;
+                                ownsRefreshSlot = false;
+                            }
+                        }
+
+                        if (!needFollowUp)
+                        {
+                            if (!updated)
+                            {
+                                updated = true;
+                            }
+
+                            break;
+                        }
                     }
                 }
                 catch
@@ -355,7 +438,13 @@ namespace Lumina.Emby.Common
                 }
                 finally
                 {
-                    Interlocked.Exchange(ref _cacheRefreshInFlight, 0);
+                    if (ownsRefreshSlot)
+                    {
+                        lock (OverviewCacheLock)
+                        {
+                            _cacheRefreshInFlight = false;
+                        }
+                    }
                 }
 
                 if (updated)
@@ -685,23 +774,11 @@ namespace Lumina.Emby.Common
             var analyzedIds = resolvedPlugin?.IntroDetectionEngine?.CacheRepository?.GetAllAnalyzedEpisodeIds()
                               ?? new HashSet<long>();
 
-            var seriesItem = lm != null && seriesId > 0 ? lm.GetItemById(seriesId) : null;
-            var (libId, libName) = ResolveLibraryInfo(lm, seriesItem, lang);
-
-            var resp = new SeriesDetailsSnapshot
+            var emptyResp = new SeriesDetailsSnapshot
             {
                 SeriesId = seriesId,
-                SeriesName = seriesItem?.Name ?? LuminaLocalization.T("dash.unknownSeries", lang),
-                LibraryId = libId,
-                LibraryName = libName,
-                PrimaryImageTag = TryGetPrimaryImageTag(seriesItem),
-                SubtitleAutoEnabled = subSvc?.IsSeriesAutoEnabled(seriesId) ?? false
+                SeriesName = LuminaLocalization.T("dash.unknownSeries", lang)
             };
-
-            if (lm == null || repo == null || seriesId <= 0)
-            {
-                return resp;
-            }
 
             var query = new InternalItemsQuery
             {
@@ -710,7 +787,38 @@ namespace Lumina.Emby.Common
                 Recursive = true,
                 IsVirtualItem = false
             };
-            ApplyUserToQuery(query, user, resolvedPlugin?.UserManager);
+            var folderConstraint = ApplyUserToQuery(query, user, resolvedPlugin?.UserManager, lm);
+            if (folderConstraint.NoAccessibleFolders)
+            {
+                return emptyResp;
+            }
+
+            var seriesItem = lm != null && seriesId > 0 ? lm.GetItemById(seriesId) : null;
+            if (seriesItem != null &&
+                folderConstraint.RestrictedFolderTokens != null &&
+                !IsItemInAllowedFolders(lm, seriesItem, folderConstraint.RestrictedFolderTokens))
+            {
+                return emptyResp;
+            }
+
+            var (libId, libName) = seriesItem != null
+                ? ResolveLibraryInfo(lm, seriesItem, lang)
+                : (string.Empty, string.Empty);
+
+            var resp = new SeriesDetailsSnapshot
+            {
+                SeriesId = seriesId,
+                SeriesName = seriesItem?.Name ?? LuminaLocalization.T("dash.unknownSeries", lang),
+                LibraryId = libId,
+                LibraryName = libName,
+                PrimaryImageTag = TryGetPrimaryImageTag(seriesItem),
+                SubtitleAutoEnabled = seriesItem != null && (subSvc?.IsSeriesAutoEnabled(seriesId) ?? false)
+            };
+
+            if (lm == null || repo == null || seriesId <= 0)
+            {
+                return resp;
+            }
 
             BaseItem[] eps = null;
             if (user != null)
@@ -725,6 +833,8 @@ namespace Lumina.Emby.Common
             eps ??= lm.GetItemList(query) ?? Array.Empty<BaseItem>();
 
             var orderedEpisodes = eps.OfType<Episode>()
+                .Where(ep => folderConstraint.RestrictedFolderTokens == null ||
+                             IsItemInAllowedFolders(lm, ep, folderConstraint.RestrictedFolderTokens))
                 .OrderBy(e => e.ParentIndexNumber ?? 1)
                 .ThenBy(e => e.IndexNumber ?? 0)
                 .ToList();
@@ -735,6 +845,7 @@ namespace Lumina.Emby.Common
                 var (epLibId, epLibName) = ResolveLibraryInfo(lm, firstEp, lang);
                 resp.LibraryId = epLibId;
                 resp.LibraryName = epLibName;
+                resp.SubtitleAutoEnabled = subSvc?.IsSeriesAutoEnabled(seriesId) ?? false;
                 if (!string.IsNullOrWhiteSpace(firstEp.SeriesName))
                 {
                     resp.SeriesName = firstEp.SeriesName;
@@ -951,7 +1062,8 @@ namespace Lumina.Emby.Common
             bool? useExa = null,
             bool? overwrite = null,
             LuminaLanguage? language = null,
-            Plugin plugin = null)
+            Plugin plugin = null,
+            User user = null)
         {
             var resolvedPlugin = plugin ?? Plugin.Instance;
             var lang = language ?? LuminaLocalization.GetCurrentLanguage();
@@ -973,6 +1085,16 @@ namespace Lumina.Emby.Common
                     Accepted = false,
                     QueuedCount = 0,
                     Message = LuminaLocalization.T("sub.msg.selectFirst", lang)
+                };
+            }
+
+            if (user != null && !CanUserAccessSeries(user, seriesId, resolvedPlugin))
+            {
+                return new TranslateSeriesResult
+                {
+                    Accepted = false,
+                    QueuedCount = 0,
+                    Message = NativeUiLocalization.T("seriesDlg.folderDenied", lang)
                 };
             }
 
@@ -1026,6 +1148,25 @@ namespace Lumina.Emby.Common
                     Stage = LuminaLocalization.T("api.subNotReady", lang),
                     ErrorMessage = "SubtitleTranslationService not ready"
                 };
+            }
+
+            if (currentUser != null)
+            {
+                var constraint = ResolveFolderAccessConstraint(currentUser, resolvedPlugin?.UserManager, resolvedPlugin?.LibraryManager, out _);
+                var targetItem = episodeId > 0 ? resolvedPlugin?.LibraryManager?.GetItemById(episodeId) : null;
+                if (constraint.NoAccessibleFolders ||
+                    (constraint.RestrictedFolderTokens != null &&
+                     (targetItem == null || !IsItemInAllowedFolders(resolvedPlugin?.LibraryManager, targetItem, constraint.RestrictedFolderTokens))))
+                {
+                    var denied = NativeUiLocalization.T("seriesDlg.folderDenied", lang);
+                    return new SubtitleJobSnapshot
+                    {
+                        EpisodeId = episodeId,
+                        State = "Failed",
+                        Stage = denied,
+                        ErrorMessage = denied
+                    };
+                }
             }
 
             var normalizedTriggeredBy = string.IsNullOrWhiteSpace(triggeredBy) ? "Manual-UI" : triggeredBy.Trim();
@@ -1292,7 +1433,8 @@ namespace Lumina.Emby.Common
             long? seriesId = null,
             long? episodeId = null,
             LuminaLanguage? language = null,
-            Plugin plugin = null)
+            Plugin plugin = null,
+            User user = null)
         {
             var resolvedPlugin = plugin ?? Plugin.Instance;
             var lang = language ?? LuminaLocalization.GetCurrentLanguage();
@@ -1317,8 +1459,120 @@ namespace Lumina.Emby.Common
                 }
             }
 
+            if (user != null)
+            {
+                jobs = FilterJobsForUser(jobs, user, resolvedPlugin);
+            }
+
             LocalizeJobsInPlace(jobs, lang);
             return jobs;
+        }
+
+        public static bool CanUserAccessItem(User user, BaseItem item, Plugin plugin = null)
+        {
+            if (user == null)
+            {
+                return item != null;
+            }
+
+            if (item == null)
+            {
+                return false;
+            }
+
+            var resolvedPlugin = plugin ?? Plugin.Instance;
+            var lm = resolvedPlugin?.LibraryManager;
+            var constraint = ResolveFolderAccessConstraint(user, resolvedPlugin?.UserManager, lm, out _);
+            if (constraint.NoAccessibleFolders)
+            {
+                return false;
+            }
+
+            if (constraint.RestrictedFolderTokens != null &&
+                !IsItemInAllowedFolders(lm, item, constraint.RestrictedFolderTokens))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool CanUserAccessItemId(User user, long itemId, Plugin plugin = null)
+        {
+            if (itemId <= 0)
+            {
+                return false;
+            }
+
+            if (user == null)
+            {
+                return true;
+            }
+
+            var resolvedPlugin = plugin ?? Plugin.Instance;
+            var lm = resolvedPlugin?.LibraryManager;
+            var constraint = ResolveFolderAccessConstraint(user, resolvedPlugin?.UserManager, lm, out _);
+            if (constraint.NoAccessibleFolders)
+            {
+                return false;
+            }
+
+            if (constraint.RestrictedFolderTokens == null)
+            {
+                return true;
+            }
+
+            var item = lm?.GetItemById(itemId);
+            return item != null && IsItemInAllowedFolders(lm, item, constraint.RestrictedFolderTokens);
+        }
+
+        public static bool CanUserAccessSeries(User user, long seriesId, Plugin plugin = null)
+        {
+            if (seriesId <= 0)
+            {
+                return false;
+            }
+
+            if (user == null)
+            {
+                return true;
+            }
+
+            var resolvedPlugin = plugin ?? Plugin.Instance;
+            var lm = resolvedPlugin?.LibraryManager;
+            var constraint = ResolveFolderAccessConstraint(user, resolvedPlugin?.UserManager, lm, out _);
+            if (constraint.NoAccessibleFolders)
+            {
+                return false;
+            }
+
+            if (constraint.RestrictedFolderTokens == null)
+            {
+                return true;
+            }
+
+            if (lm == null)
+            {
+                return false;
+            }
+
+            var seriesItem = lm.GetItemById(seriesId);
+            if (seriesItem != null)
+            {
+                return IsItemInAllowedFolders(lm, seriesItem, constraint.RestrictedFolderTokens);
+            }
+
+            var query = new InternalItemsQuery
+            {
+                IncludeItemTypes = new[] { "Episode" },
+                AncestorIds = new[] { seriesId },
+                Recursive = true,
+                IsVirtualItem = false,
+                Limit = 1
+            };
+            ApplyUserToQuery(query, user, resolvedPlugin?.UserManager, lm);
+            var eps = lm.QueryItems(query)?.Items ?? lm.GetItemList(query) ?? Array.Empty<BaseItem>();
+            return eps.Length > 0 && eps.Any(ep => IsItemInAllowedFolders(lm, ep, constraint.RestrictedFolderTokens));
         }
 
         public static User ResolveUser(string userId, Plugin plugin = null)
@@ -1460,22 +1714,42 @@ namespace Lumina.Emby.Common
                 };
             }
 
+            long startGen;
+            long startClearGen;
+            lock (OverviewCacheLock)
+            {
+                startGen = _cacheGeneration;
+                startClearGen = _clearGeneration;
+            }
+
             var built = TryBuildLibraryBucketsSnapshot(plugin);
             if (built != null)
             {
                 var now = DateTimeOffset.UtcNow;
+                var invalidatedMidFlight = false;
+                var clearedMidFlight = false;
                 lock (OverviewCacheLock)
                 {
-                    _cachedLibraries = built;
-                    _cacheBuiltAt = now;
+                    clearedMidFlight = _clearGeneration != startClearGen;
+                    invalidatedMidFlight = _cacheGeneration != startGen;
+                    if (!clearedMidFlight)
+                    {
+                        _cachedLibraries = built;
+                        _cacheBuiltAt = invalidatedMidFlight ? DateTimeOffset.MinValue : now;
+                    }
+                }
+
+                if (!clearedMidFlight && invalidatedMidFlight)
+                {
+                    WarmDashboardCacheInBackground(plugin);
                 }
 
                 return new CacheAcquireResult
                 {
                     Buckets = built,
-                    IsStale = false,
+                    IsStale = invalidatedMidFlight || clearedMidFlight,
                     IsWarming = IsOverviewCacheWarming,
-                    BuiltAt = now
+                    BuiltAt = (!clearedMidFlight && !invalidatedMidFlight) ? now : null
                 };
             }
 
@@ -1925,6 +2199,168 @@ namespace Lumina.Emby.Common
             public HashSet<string> RestrictedFolderTokens { get; init; }
         }
 
+        private static List<SubtitleJobSnapshot> FilterJobsForUser(
+            List<SubtitleJobSnapshot> jobs,
+            User user,
+            Plugin resolvedPlugin)
+        {
+            if (jobs == null || jobs.Count == 0 || user == null)
+            {
+                return jobs ?? new List<SubtitleJobSnapshot>();
+            }
+
+            var lm = resolvedPlugin?.LibraryManager;
+            var constraint = ResolveFolderAccessConstraint(user, resolvedPlugin?.UserManager, lm, out _);
+            if (constraint.NoAccessibleFolders)
+            {
+                return new List<SubtitleJobSnapshot>();
+            }
+
+            if (constraint.RestrictedFolderTokens == null)
+            {
+                return jobs;
+            }
+
+            var filtered = new List<SubtitleJobSnapshot>(jobs.Count);
+            foreach (var job in jobs)
+            {
+                if (job == null)
+                {
+                    continue;
+                }
+
+                BaseItem item = null;
+                if (lm != null)
+                {
+                    if (job.EpisodeId > 0)
+                    {
+                        try { item = lm.GetItemById(job.EpisodeId); } catch { }
+                    }
+
+                    if (item == null && job.SeriesId > 0)
+                    {
+                        try { item = lm.GetItemById(job.SeriesId); } catch { }
+                    }
+                }
+
+                if (item != null)
+                {
+                    if (IsItemInAllowedFolders(lm, item, constraint.RestrictedFolderTokens))
+                    {
+                        filtered.Add(job);
+                    }
+
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(job.LibraryName) &&
+                    constraint.RestrictedFolderTokens.Contains(job.LibraryName.Trim()))
+                {
+                    filtered.Add(job);
+                }
+            }
+
+            return filtered;
+        }
+
+        private static FolderAccessConstraint ResolveFolderAccessConstraint(
+            User user,
+            IUserManager userManager,
+            ILibraryManager libraryManager,
+            out long[] topParentIds)
+        {
+            topParentIds = null;
+            if (user == null)
+            {
+                return default;
+            }
+
+            var policy = TryGetUserPolicy(user, userManager);
+            if (policy == null || policy.EnableAllFolders)
+            {
+                return default;
+            }
+
+            var allowedTokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var parentIdList = new List<long>();
+
+            if (policy.EnabledFolders != null)
+            {
+                foreach (var token in policy.EnabledFolders)
+                {
+                    AddNormalizedFolderToken(allowedTokens, token);
+                }
+            }
+
+            if (libraryManager != null)
+            {
+                try
+                {
+                    var userFolders = libraryManager.GetVirtualFolders(user, false, CancellationToken.None);
+                    if (userFolders != null)
+                    {
+                        foreach (var vf in userFolders)
+                        {
+                            if (vf == null) continue;
+                            AddNormalizedFolderToken(allowedTokens, vf.Guid);
+                            AddNormalizedFolderToken(allowedTokens, vf.ItemId);
+                            AddNormalizedFolderToken(allowedTokens, vf.Id);
+                            if (!string.IsNullOrWhiteSpace(vf.Name))
+                            {
+                                allowedTokens.Add(vf.Name.Trim());
+                            }
+
+                            if (long.TryParse(vf.ItemId, out var parsedItemId) && parsedItemId > 0)
+                            {
+                                parentIdList.Add(parsedItemId);
+                            }
+                            else if (long.TryParse(vf.Id, out var parsedId) && parsedId > 0)
+                            {
+                                parentIdList.Add(parsedId);
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // ignore virtual folder lookup error and rely on query.User + EnabledFolders
+                }
+            }
+
+            if (parentIdList.Count > 0)
+            {
+                topParentIds = parentIdList.Distinct().ToArray();
+            }
+
+            if (allowedTokens.Count == 0)
+            {
+                return new FolderAccessConstraint { NoAccessibleFolders = true };
+            }
+
+            return new FolderAccessConstraint
+            {
+                NoAccessibleFolders = false,
+                RestrictedFolderTokens = allowedTokens
+            };
+        }
+
+        private static MediaBrowser.Model.Users.UserPolicy TryGetUserPolicy(User user, IUserManager userManager)
+        {
+            if (user == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return userManager?.GetUserPolicy(user) ?? user.Policy;
+            }
+            catch
+            {
+                try { return user.Policy; } catch { return null; }
+            }
+        }
+
         private static FolderAccessConstraint ApplyUserToQuery(
             InternalItemsQuery query,
             User user,
@@ -1936,16 +2372,7 @@ namespace Lumina.Emby.Common
                 return default;
             }
 
-            MediaBrowser.Model.Users.UserPolicy policy = null;
-            try
-            {
-                policy = userManager?.GetUserPolicy(user) ?? user.Policy;
-            }
-            catch
-            {
-                try { policy = user.Policy; } catch { }
-            }
-
+            var policy = TryGetUserPolicy(user, userManager);
             if (policy != null)
             {
                 query.MaxParentalRating = policy.MaxParentalRating;
@@ -1973,72 +2400,13 @@ namespace Lumina.Emby.Common
 
             query.User = user;
 
-            if (policy != null && !policy.EnableAllFolders)
+            var constraint = ResolveFolderAccessConstraint(user, userManager, libraryManager, out var topParentIds);
+            if (topParentIds != null && topParentIds.Length > 0)
             {
-                var allowedTokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var topParentIds = new List<long>();
-
-                if (policy.EnabledFolders != null)
-                {
-                    foreach (var token in policy.EnabledFolders)
-                    {
-                        AddNormalizedFolderToken(allowedTokens, token);
-                    }
-                }
-
-                if (libraryManager != null)
-                {
-                    try
-                    {
-                        var userFolders = libraryManager.GetVirtualFolders(user, false, CancellationToken.None);
-                        if (userFolders != null)
-                        {
-                            foreach (var vf in userFolders)
-                            {
-                                if (vf == null) continue;
-                                AddNormalizedFolderToken(allowedTokens, vf.Guid);
-                                AddNormalizedFolderToken(allowedTokens, vf.ItemId);
-                                AddNormalizedFolderToken(allowedTokens, vf.Id);
-                                if (!string.IsNullOrWhiteSpace(vf.Name))
-                                {
-                                    allowedTokens.Add(vf.Name.Trim());
-                                }
-
-                                if (long.TryParse(vf.ItemId, out var parsedItemId) && parsedItemId > 0)
-                                {
-                                    topParentIds.Add(parsedItemId);
-                                }
-                                else if (long.TryParse(vf.Id, out var parsedId) && parsedId > 0)
-                                {
-                                    topParentIds.Add(parsedId);
-                                }
-                            }
-                        }
-                    }
-                    catch
-                    {
-                        // ignore virtual folder lookup error and rely on query.User + EnabledFolders
-                    }
-                }
-
-                if (topParentIds.Count > 0)
-                {
-                    query.TopParentIds = topParentIds.Distinct().ToArray();
-                }
-
-                if (allowedTokens.Count == 0)
-                {
-                    return new FolderAccessConstraint { NoAccessibleFolders = true };
-                }
-
-                return new FolderAccessConstraint
-                {
-                    NoAccessibleFolders = false,
-                    RestrictedFolderTokens = allowedTokens
-                };
+                query.TopParentIds = topParentIds;
             }
 
-            return default;
+            return constraint;
         }
 
         private static void AddNormalizedFolderToken(HashSet<string> tokens, string raw)

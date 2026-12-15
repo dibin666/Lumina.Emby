@@ -31,10 +31,14 @@ namespace Lumina.Emby.Configuration
         [DisplayNameL(nameof(LuminaStrings.DashSubtitleStatus), typeof(LuminaStrings))]
         public StatusItem SubtitleStatus { get; set; } = new(LuminaLocalization.T("dash.subtitleStatus"), LuminaLocalization.T("dash.idle"), ItemStatus.None);
 
+        [DisplayNameL(nameof(LuminaStrings.DashSearchStatus), typeof(LuminaStrings))]
+        public StatusItem SearchIndexStatus { get; set; } = new(LuminaLocalization.T("dash.searchStatus"), LuminaLocalization.T("dash.ready"), ItemStatus.Succeeded);
+
         [DisplayNameL(nameof(LuminaStrings.DashOverallProgress), typeof(LuminaStrings))]
         [VisibleCondition(nameof(ShowOverallProgress), SimpleCondition.IsTrue)]
         public ProgressItem OverallProgress { get; set; } = new(100, 100, LuminaLocalization.T("dash.idle"));
 
+        [VisibleCondition(nameof(HasActiveTasks), SimpleCondition.IsTrue)]
         public CaptionItem ActiveCaption { get; set; } = new(LuminaLocalization.T("dash.activeCaption"))
         {
             Icon = IconNames.speed,
@@ -44,9 +48,6 @@ namespace Lumina.Emby.Configuration
         [DisplayNameL(nameof(LuminaStrings.DashActiveList), typeof(LuminaStrings))]
         [VisibleCondition(nameof(HasActiveTasks), SimpleCondition.IsTrue)]
         public GenericItemList ActiveTasksList { get; set; } = new();
-
-        [DisplayNameL(nameof(LuminaStrings.DashSearchStatus), typeof(LuminaStrings))]
-        public StatusItem SearchIndexStatus { get; set; } = new(LuminaLocalization.T("dash.searchStatus"), LuminaLocalization.T("dash.ready"), ItemStatus.Succeeded);
 
         public ButtonItem StartDetectionButton { get; set; } = new(LuminaLocalization.T("dash.btn.startIntro"))
         {

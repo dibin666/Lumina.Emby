@@ -42,6 +42,7 @@ namespace Lumina.Emby.Configuration
             string.Empty,
             ItemStatus.None);
 
+        [VisibleCondition(nameof(HasActiveJobs), SimpleCondition.IsTrue)]
         public CaptionItem ActiveJobsCaption { get; set; } = new(NativeUiLocalization.T("userSub.activeCaption"))
         {
             Icon = IconNames.translate,

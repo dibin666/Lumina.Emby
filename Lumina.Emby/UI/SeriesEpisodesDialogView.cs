@@ -41,6 +41,7 @@ namespace Lumina.Emby.UI
         public long SeriesId => _seriesId;
         public bool HasMutated { get; private set; }
         public string LastFeedbackMessage { get; private set; } = string.Empty;
+        public ItemStatus LastFeedbackLevel { get; private set; } = ItemStatus.None;
 
         public override UserDto User
         {
@@ -132,7 +133,10 @@ namespace Lumina.Emby.UI
             }
 
             RefreshOptionsInPlace();
-            RaiseUIViewInfoChanged();
+            if (Volatile.Read(ref _disposed) == 0)
+            {
+                RaiseUIViewInfoChanged();
+            }
         }
 
         public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
@@ -152,6 +156,11 @@ namespace Lumina.Emby.UI
                     return Task.FromResult<IPluginUIView>(null);
                 }
 
+                if (!CanAccessItem(epId))
+                {
+                    throw new EmbyUserException(NativeUiLocalization.T("seriesDlg.folderDenied", lang), null);
+                }
+
                 return Task.FromResult<IPluginUIView>(new EpisodeTranslateDialogView(_plugin, epId, User));
             }
 
@@ -159,10 +168,23 @@ namespace Lumina.Emby.UI
             {
                 case "TranslateSeriesFromDialog":
                     EnsureSubtitlePermission(lang);
+                    if (!CanAccessCurrentSeries())
+                    {
+                        lock (_uiLock)
+                        {
+                            _feedbackMessage = NativeUiLocalization.T("seriesDlg.folderDenied", lang);
+                            _feedbackLevel = ItemStatus.Failed;
+                            LastFeedbackMessage = _feedbackMessage;
+                            LastFeedbackLevel = _feedbackLevel;
+                        }
+                        break;
+                    }
+
                     var result = DashboardDataService.StartTranslateSeries(
                         seriesId: _seriesId,
                         language: lang,
-                        plugin: _plugin);
+                        plugin: _plugin,
+                        user: ResolveDomainUser());
                     lock (_uiLock)
                     {
                         if (result.Accepted)
@@ -171,8 +193,11 @@ namespace Lumina.Emby.UI
                         }
 
                         _feedbackMessage = result.Message ?? string.Empty;
-                        _feedbackLevel = result.Accepted ? ItemStatus.Succeeded : ItemStatus.None;
+                        _feedbackLevel = result.Accepted
+                            ? ItemStatus.Succeeded
+                            : (_plugin?.SubtitleTranslationService == null ? ItemStatus.Failed : ItemStatus.Warning);
                         LastFeedbackMessage = _feedbackMessage;
+                        LastFeedbackLevel = _feedbackLevel;
                     }
                     break;
 
@@ -184,6 +209,7 @@ namespace Lumina.Emby.UI
                             _feedbackMessage = NativeUiLocalization.T("seriesDlg.adminOnly", lang);
                             _feedbackLevel = ItemStatus.Failed;
                             LastFeedbackMessage = _feedbackMessage;
+                            LastFeedbackLevel = _feedbackLevel;
                         }
                         break;
                     }
@@ -201,6 +227,7 @@ namespace Lumina.Emby.UI
                             displaySeries);
                         _feedbackLevel = ItemStatus.Succeeded;
                         LastFeedbackMessage = _feedbackMessage;
+                        LastFeedbackLevel = _feedbackLevel;
                     }
                     break;
 
@@ -209,7 +236,7 @@ namespace Lumina.Emby.UI
                     {
                         _feedbackMessage = NativeUiLocalization.T("seriesDlg.refreshed", lang);
                         _feedbackLevel = ItemStatus.None;
-                        LastFeedbackMessage = _feedbackMessage;
+                        // Keep benign refresh feedback inside the dialog only so closing does not leak it to the parent page.
                     }
                     break;
 
@@ -237,46 +264,119 @@ namespace Lumina.Emby.UI
 
         public override void OnDialogResult(IPluginUIView dialogView, bool completedOk, object data)
         {
-            if (Volatile.Read(ref _disposed) != 0)
+            try
             {
-                return;
-            }
-
-            var shouldRefresh = false;
-            if (completedOk && dialogView is EpisodeTranslateDialogView epDlg)
-            {
-                var lang = LuminaLocalization.GetCurrentLanguage();
-                lock (_uiLock)
+                if (Volatile.Read(ref _disposed) != 0)
                 {
-                    if (epDlg.SubmittedJob != null || !string.IsNullOrWhiteSpace(epDlg.ResultMessage))
+                    return;
+                }
+
+                var shouldRefresh = false;
+                if (dialogView is EpisodeTranslateDialogView epDlg)
+                {
+                    if (completedOk || epDlg.SubmittedFailed)
+                    {
+                        var lang = LuminaLocalization.GetCurrentLanguage();
+                        lock (_uiLock)
+                        {
+                            if (epDlg.SubmittedJob != null || !string.IsNullOrWhiteSpace(epDlg.ResultMessage))
+                            {
+                                if (!epDlg.SubmittedFailed)
+                                {
+                                    HasMutated = true;
+                                }
+
+                                _feedbackMessage = !string.IsNullOrWhiteSpace(epDlg.ResultMessage)
+                                    ? epDlg.ResultMessage
+                                    : NativeUiLocalization.Format(lang, "epDlg.submitted", epDlg.SubmittedJob?.EpisodeLabel ?? string.Empty);
+                                _feedbackLevel = epDlg.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                                LastFeedbackMessage = _feedbackMessage;
+                                LastFeedbackLevel = _feedbackLevel;
+                                shouldRefresh = true;
+                            }
+                        }
+                    }
+                }
+                else if (completedOk && data is string msg && !string.IsNullOrWhiteSpace(msg))
+                {
+                    lock (_uiLock)
                     {
                         HasMutated = true;
-                        _feedbackMessage = !string.IsNullOrWhiteSpace(epDlg.ResultMessage)
-                            ? epDlg.ResultMessage
-                            : NativeUiLocalization.Format(lang, "epDlg.submitted", epDlg.SubmittedJob?.EpisodeLabel ?? string.Empty);
-                        _feedbackLevel = epDlg.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                        _feedbackMessage = msg;
+                        _feedbackLevel = ItemStatus.Succeeded;
                         LastFeedbackMessage = _feedbackMessage;
+                        LastFeedbackLevel = _feedbackLevel;
                         shouldRefresh = true;
                     }
                 }
-            }
-            else if (completedOk && data is string msg && !string.IsNullOrWhiteSpace(msg))
-            {
-                lock (_uiLock)
+
+                if (shouldRefresh)
                 {
-                    HasMutated = true;
-                    _feedbackMessage = msg;
-                    _feedbackLevel = ItemStatus.Succeeded;
-                    LastFeedbackMessage = _feedbackMessage;
-                    shouldRefresh = true;
+                    RefreshOptionsInPlace();
+                    RaiseUIViewInfoChanged();
                 }
             }
-
-            if (shouldRefresh)
+            finally
             {
-                RefreshOptionsInPlace();
-                RaiseUIViewInfoChanged();
+                if (!ReferenceEquals(dialogView, this))
+                {
+                    (dialogView as IDisposable)?.Dispose();
+                }
             }
+        }
+
+        public override Task OnCancelCommand()
+        {
+            Dispose();
+            return base.OnCancelCommand();
+        }
+
+        public override Task Cancel()
+        {
+            Dispose();
+            return base.Cancel();
+        }
+
+        private MediaBrowser.Controller.Entities.User ResolveDomainUser()
+        {
+            return DashboardDataService.ResolveUserFromDto(User, _plugin);
+        }
+
+        private bool CanAccessCurrentSeries()
+        {
+            if (User == null)
+            {
+                return _allowAdminActions;
+            }
+
+            var domainUser = ResolveDomainUser();
+            if (domainUser == null)
+            {
+                return false;
+            }
+
+            return DashboardDataService.CanUserAccessSeries(domainUser, _seriesId, _plugin);
+        }
+
+        private bool CanAccessItem(long itemId)
+        {
+            if (itemId <= 0)
+            {
+                return false;
+            }
+
+            if (User == null)
+            {
+                return _allowAdminActions;
+            }
+
+            var domainUser = ResolveDomainUser();
+            if (domainUser == null)
+            {
+                return false;
+            }
+
+            return DashboardDataService.CanUserAccessItemId(domainUser, itemId, _plugin);
         }
 
         private void EnsureSubtitlePermission(LuminaLanguage lang)
@@ -547,6 +647,10 @@ namespace Lumina.Emby.UI
             if (_plugin?.SubtitleTranslationService?.ProgressTracker != null)
             {
                 _plugin.SubtitleTranslationService.ProgressTracker.ProgressUpdated -= OnSubtitleProgressUpdated;
+            }
+
+            lock (_uiLock)
+            {
             }
 
             base.Dispose();

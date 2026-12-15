@@ -86,7 +86,10 @@ namespace Lumina.Emby.UI
             }
 
             RefreshOptionsInPlace();
-            RaiseUIViewInfoChanged();
+            if (!_disposed)
+            {
+                RaiseUIViewInfoChanged();
+            }
         }
 
         private void OnDetectionProgressUpdated(object sender, OverallProgressSnapshot snapshot)
@@ -97,7 +100,10 @@ namespace Lumina.Emby.UI
             }
 
             RefreshOptionsInPlace(snapshot);
-            RaiseUIViewInfoChanged();
+            if (!_disposed)
+            {
+                RaiseUIViewInfoChanged();
+            }
         }
 
         private void OnSubtitleProgressUpdated(object sender, SubtitleOverallSnapshot snapshot)
@@ -108,7 +114,10 @@ namespace Lumina.Emby.UI
             }
 
             RefreshOptionsInPlace();
-            RaiseUIViewInfoChanged();
+            if (!_disposed)
+            {
+                RaiseUIViewInfoChanged();
+            }
         }
 
         private void OnSearchStatsChanged(object sender, SearchIndexStats stats)
@@ -119,94 +128,109 @@ namespace Lumina.Emby.UI
             }
 
             RefreshOptionsInPlace();
-            RaiseUIViewInfoChanged();
+            if (!_disposed)
+            {
+                RaiseUIViewInfoChanged();
+            }
         }
 
         public override void OnDialogResult(IPluginUIView dialogView, bool completedOk, object data)
         {
-            if (_disposed)
+            try
             {
-                return;
-            }
-
-            var shouldInvalidateCache = completedOk;
-
-            lock (_uiLock)
-            {
-                var lang = LuminaLocalization.GetCurrentLanguage();
-                if (dialogView is SeriesEpisodesDialogView seriesDialog)
+                if (_disposed)
                 {
-                    if (seriesDialog.HasMutated)
-                    {
-                        shouldInvalidateCache = true;
-                    }
+                    return;
+                }
 
-                    if (!string.IsNullOrWhiteSpace(seriesDialog.LastFeedbackMessage))
+                var shouldInvalidateCache = completedOk;
+
+                lock (_uiLock)
+                {
+                    var lang = LuminaLocalization.GetCurrentLanguage();
+                    if (dialogView is SeriesEpisodesDialogView seriesDialog)
                     {
-                        _operationFeedbackMessage = LuminaLocalization.ToLocaleText(seriesDialog.LastFeedbackMessage.Trim(), lang);
-                        _operationFeedbackStatus = seriesDialog.HasMutated ? ItemStatus.Succeeded : ItemStatus.None;
+                        if (seriesDialog.HasMutated)
+                        {
+                            shouldInvalidateCache = true;
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(seriesDialog.LastFeedbackMessage))
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.ToLocaleText(seriesDialog.LastFeedbackMessage.Trim(), lang);
+                            _operationFeedbackStatus = seriesDialog.LastFeedbackLevel != ItemStatus.None
+                                ? seriesDialog.LastFeedbackLevel
+                                : (seriesDialog.HasMutated ? ItemStatus.Succeeded : ItemStatus.None);
+                        }
+                        else if (seriesDialog.HasMutated)
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.T("dash.fb.dialogCompleted", lang);
+                            _operationFeedbackStatus = ItemStatus.Succeeded;
+                        }
                     }
-                    else if (seriesDialog.HasMutated)
+                    else if (dialogView is EpisodeTranslateDialogView episodeDialog)
+                    {
+                        if (completedOk || (episodeDialog.SubmittedJob != null && !episodeDialog.SubmittedFailed))
+                        {
+                            shouldInvalidateCache = true;
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(episodeDialog.ResultMessage))
+                        {
+                            _operationFeedbackMessage = LuminaLocalization.ToLocaleText(episodeDialog.ResultMessage.Trim(), lang);
+                            _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                        }
+                        else if (episodeDialog.SubmittedJob != null)
+                        {
+                            var target = !string.IsNullOrWhiteSpace(episodeDialog.SubmittedJob.EpisodeLabel)
+                                ? episodeDialog.SubmittedJob.EpisodeLabel
+                                : episodeDialog.SubmittedJob.SeriesName;
+                            _operationFeedbackMessage = LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target);
+                            _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                        }
+                    }
+                    else if (data is string message && !string.IsNullOrWhiteSpace(message))
+                    {
+                        _operationFeedbackMessage = LuminaLocalization.ToLocaleText(message.Trim(), lang);
+                        _operationFeedbackStatus = completedOk ? ItemStatus.Succeeded : ItemStatus.None;
+                    }
+                    else if (data is TranslateSeriesResult translateResult && !string.IsNullOrWhiteSpace(translateResult.Message))
+                    {
+                        _operationFeedbackMessage = LuminaLocalization.ToLocaleText(translateResult.Message, lang);
+                        _operationFeedbackStatus = translateResult.Accepted ? ItemStatus.Succeeded : ItemStatus.Warning;
+                    }
+                    else if (data is SubtitleJobSnapshot job)
+                    {
+                        var isFailed = string.Equals(job.State, "Failed", StringComparison.OrdinalIgnoreCase);
+                        var target = !string.IsNullOrWhiteSpace(job.EpisodeLabel) ? job.EpisodeLabel : job.SeriesName;
+                        _operationFeedbackMessage = isFailed
+                            ? LuminaLocalization.ToLocaleText(!string.IsNullOrWhiteSpace(job.ErrorMessage) ? job.ErrorMessage : job.Stage, lang)
+                            : LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target);
+                        _operationFeedbackStatus = isFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
+                    }
+                    else if (completedOk)
                     {
                         _operationFeedbackMessage = LuminaLocalization.T("dash.fb.dialogCompleted", lang);
                         _operationFeedbackStatus = ItemStatus.Succeeded;
                     }
                 }
-                else if (dialogView is EpisodeTranslateDialogView episodeDialog)
-                {
-                    if (completedOk || episodeDialog.SubmittedJob != null)
-                    {
-                        shouldInvalidateCache = true;
-                    }
 
-                    if (!string.IsNullOrWhiteSpace(episodeDialog.ResultMessage))
-                    {
-                        _operationFeedbackMessage = LuminaLocalization.ToLocaleText(episodeDialog.ResultMessage.Trim(), lang);
-                        _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
-                    }
-                    else if (episodeDialog.SubmittedJob != null)
-                    {
-                        var target = !string.IsNullOrWhiteSpace(episodeDialog.SubmittedJob.EpisodeLabel)
-                            ? episodeDialog.SubmittedJob.EpisodeLabel
-                            : episodeDialog.SubmittedJob.SeriesName;
-                        _operationFeedbackMessage = LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target);
-                        _operationFeedbackStatus = episodeDialog.SubmittedFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
-                    }
-                }
-                else if (data is string message && !string.IsNullOrWhiteSpace(message))
+                if (shouldInvalidateCache)
                 {
-                    _operationFeedbackMessage = LuminaLocalization.ToLocaleText(message.Trim(), lang);
-                    _operationFeedbackStatus = completedOk ? ItemStatus.Succeeded : ItemStatus.None;
+                    // Stale-while-revalidate: keeps current UI data visible while updating counts asynchronously.
+                    DashboardDataService.InvalidateDashboardCache();
                 }
-                else if (data is TranslateSeriesResult translateResult && !string.IsNullOrWhiteSpace(translateResult.Message))
-                {
-                    _operationFeedbackMessage = LuminaLocalization.ToLocaleText(translateResult.Message, lang);
-                    _operationFeedbackStatus = translateResult.Accepted ? ItemStatus.Succeeded : ItemStatus.Warning;
-                }
-                else if (data is SubtitleJobSnapshot job)
-                {
-                    var isFailed = string.Equals(job.State, "Failed", StringComparison.OrdinalIgnoreCase);
-                    var target = !string.IsNullOrWhiteSpace(job.EpisodeLabel) ? job.EpisodeLabel : job.SeriesName;
-                    _operationFeedbackMessage = isFailed
-                        ? LuminaLocalization.ToLocaleText(!string.IsNullOrWhiteSpace(job.ErrorMessage) ? job.ErrorMessage : job.Stage, lang)
-                        : LuminaLocalization.Format(lang, "sub.msg.epSubmitted", target);
-                    _operationFeedbackStatus = isFailed ? ItemStatus.Failed : ItemStatus.Succeeded;
-                }
-                else if (completedOk)
-                {
-                    _operationFeedbackMessage = LuminaLocalization.T("dash.fb.dialogCompleted", lang);
-                    _operationFeedbackStatus = ItemStatus.Succeeded;
-                }
+
+                RefreshOptionsInPlace();
+                RaiseUIViewInfoChanged();
             }
-
-            if (shouldInvalidateCache)
+            finally
             {
-                // Stale-while-revalidate: keeps current UI data visible while updating counts asynchronously.
-                DashboardDataService.InvalidateDashboardCache();
+                if (!ReferenceEquals(dialogView, this))
+                {
+                    (dialogView as IDisposable)?.Dispose();
+                }
             }
-
-            RefreshOptionsInPlace();
-            RaiseUIViewInfoChanged();
         }
 
         protected internal virtual IPluginUIView HandleOpenSeriesDetails(long seriesId)
@@ -509,6 +533,11 @@ namespace Lumina.Emby.UI
         {
             lock (_uiLock)
             {
+                if (_disposed)
+                {
+                    return;
+                }
+
                 var lang = LuminaLocalization.GetCurrentLanguage();
                 var opts = ContentData as DashboardOptions ?? _options;
                 ContentData = opts;
@@ -1171,6 +1200,10 @@ namespace Lumina.Emby.UI
             if (_plugin.SearchIndexService != null)
             {
                 _plugin.SearchIndexService.StatsChanged -= OnSearchStatsChanged;
+            }
+
+            lock (_uiLock)
+            {
             }
 
             base.Dispose();
