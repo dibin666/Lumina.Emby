@@ -22,6 +22,9 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public bool HasActiveTasks { get; set; }
 
+        [Browsable(false)]
+        public bool HasOperationFeedback { get; set; }
+
         [DisplayNameL(nameof(LuminaStrings.DashIntroStatus), typeof(LuminaStrings))]
         public StatusItem DetectionStatus { get; set; } = new(LuminaLocalization.T("dash.introStatus"), LuminaLocalization.T("dash.idle"), ItemStatus.None);
 
@@ -52,6 +55,7 @@ namespace Lumina.Emby.Configuration
             IsEnabled = true
         };
 
+        // Web-UI compatibility guard: MUST remain visible and DOM-present (never IsVisible=false or VisibleCondition).
         public ButtonItem StopDetectionButton { get; set; } = new(LuminaLocalization.T("dash.btn.stopIntro"))
         {
             Icon = IconNames.stop,
@@ -79,6 +83,10 @@ namespace Lumina.Emby.Configuration
             CommandId = "RefreshDashboard",
             IsEnabled = true
         };
+
+        [DisplayNameL(nameof(LuminaStrings.DashOpFeedback), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(HasOperationFeedback), SimpleCondition.IsTrue)]
+        public StatusItem OperationFeedbackStatus { get; set; } = new(LuminaLocalization.T("dash.opFeedback"), string.Empty, ItemStatus.None);
 
         public SpacerItem Spacer1 { get; set; } = new(SpacerSize.Small);
 
@@ -108,6 +116,32 @@ namespace Lumina.Emby.Configuration
             new EditorSelectOption { Value = "ALL", Name = LuminaLocalization.T("dash.allLibs"), IsEnabled = true }
         };
 
+        [DisplayNameL(nameof(LuminaStrings.DashSeriesSearch), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.DashSeriesSearchDesc), typeof(LuminaStrings))]
+        public string SeriesSearchKeyword { get; set; } = string.Empty;
+
+        [DisplayNameL(nameof(LuminaStrings.DashPageSize), typeof(LuminaStrings))]
+        [SelectItemsSource(nameof(SeriesPageSizeList))]
+        [AutoPostBack("ChangeDashboardPageSize", nameof(SelectedSeriesPageSize))]
+        public string SelectedSeriesPageSize { get; set; } = "6";
+
+        [Browsable(false)]
+        public List<EditorSelectOption> SeriesPageSizeList { get; set; } = BuildSeriesPageSizeOptions();
+
+        public ButtonItem SearchSeriesButton { get; set; } = new(LuminaLocalization.T("dash.btn.searchSeries"))
+        {
+            Icon = IconNames.search,
+            CommandId = "SearchSeries",
+            IsEnabled = true
+        };
+
+        public ButtonItem ClearSeriesSearchButton { get; set; } = new(LuminaLocalization.T("dash.btn.clearSearch"))
+        {
+            Icon = IconNames.filter_alt_off,
+            CommandId = "ClearSeriesSearch",
+            IsEnabled = true
+        };
+
         public ButtonItem PrevSeriesPageButton { get; set; } = new(LuminaLocalization.T("dash.prevPage"))
         {
             Icon = IconNames.navigate_before,
@@ -115,6 +149,7 @@ namespace Lumina.Emby.Configuration
             IsEnabled = false
         };
 
+        // Web-UI compatibility guard: MUST remain visible and DOM-present (never IsVisible=false or VisibleCondition).
         public ButtonItem NextSeriesPageButton { get; set; } = new(LuminaLocalization.T("dash.nextPage"))
         {
             Icon = IconNames.navigate_next,
@@ -124,5 +159,17 @@ namespace Lumina.Emby.Configuration
 
         [DisplayNameL(nameof(LuminaStrings.DashSeriesList), typeof(LuminaStrings))]
         public GenericItemList SeriesProgressList { get; set; } = new();
+
+        public static List<EditorSelectOption> BuildSeriesPageSizeOptions(LuminaLanguage? language = null)
+        {
+            var lang = language ?? LuminaLocalization.GetCurrentLanguage();
+            return new List<EditorSelectOption>
+            {
+                new() { Value = "6", Name = LuminaLocalization.Format(lang, "dash.perPage", 6), IsEnabled = true },
+                new() { Value = "12", Name = LuminaLocalization.Format(lang, "dash.perPage", 12), IsEnabled = true },
+                new() { Value = "20", Name = LuminaLocalization.Format(lang, "dash.perPage", 20), IsEnabled = true },
+                new() { Value = "30", Name = LuminaLocalization.Format(lang, "dash.perPage", 30), IsEnabled = true }
+            };
+        }
     }
 }
