@@ -17,6 +17,7 @@ function browserSuite() {
     let canTranslate = true;
     let testApiResp = { Accepted: true, Message: "LLM 连接正常 (120ms)" };
     let testExaResp = { Accepted: false, Message: "Exa Key 无效" };
+    let previewResp = { Ok: true, OutputFormat: "ASS", StylePreset: "AmberGoldSub", PrimaryColorHex: "#FFD54F", SecondaryColorHex: "#E8E8E8", TotalSourceLines: 220, PreviewedLines: 2, GlossaryCount: 4, TotalTokens: 480, UsageEstimated: false, ElapsedMs: 1400, Lines: [{ Index: 1, Original: "Frieren, let's go.", Translated: "芙莉莲，我们走吧。" }, { Index: 2, Original: "See you soon.", Translated: "回头见。" }] };
     let failNextPoll = false;
     let userId = "test-user";
     let itemReads = 0;
@@ -37,6 +38,7 @@ function browserSuite() {
             Tracks: [{ Path: "/media/episode.ja.srt", IsExternal: true, Format: "SRT", Language: "ja", DisplayName: "日语字幕", FileSizeBytes: 100 }]
         };
         else if (endpoint.endsWith("/Translate")) data = submitted;
+        else if (endpoint.endsWith("/Preview")) data = previewResp;
         else if (endpoint.endsWith("/TestApi")) data = testApiResp;
         else if (endpoint.endsWith("/TestExa")) data = testExaResp;
         else if (endpoint.includes("/Job/")) {
@@ -797,6 +799,90 @@ function browserSuite() {
             check(Math.abs(innerRect.left - rowRect.left) <= 24, `listItem-inner must be left-aligned: innerLeft=${innerRect.left}, rowLeft=${rowRect.left}`);
             check(b1Rect.height <= 42 && b1Rect.height < innerRect.height - 8, `listItem button stretched vertically: btnH=${b1Rect.height}, innerH=${innerRect.height}`);
         });
+        await step("subtitle modal dry-run preview renders translated/original pairs & swatches without closing", async () => {
+            reset();
+            T.openSubtitleModal(101);
+            await until(() => {
+                const btn = document.getElementById("lumina-sub-preview");
+                return btn && !btn.disabled;
+            });
+            document.getElementById("lumina-sub-preview").click();
+            await until(() => !!document.getElementById("lumina-sub-preview-box"));
+            const box = document.getElementById("lumina-sub-preview-box");
+            const previewReq = requests.find(r => r.endpoint.endsWith("/Preview"));
+            check(!!document.getElementById("lumina-sub-modal"), "preview must NOT close the modal");
+            check(previewReq && previewReq.body.EpisodeId === 101 && previewReq.body.PreviewLineCount === 15, "preview POST payload invalid");
+            check(box.textContent.includes("芙莉莲，我们走吧。") && box.textContent.includes("术语 4 条") && box.textContent.includes("480 Tokens"),
+                "preview box content missing: " + box.textContent);
+            check(box.querySelectorAll(".lumina-swatch").length === 2, "ASS style color swatches missing");
+            document.getElementById("lumina-sub-modal").dispatchEvent(new Event("lumina-close"));
+        });
+        await step("dashboard API usage cards render 2-up with 0px inner padding without splitting top 3-up cards", async () => {
+            reset();
+            document.body.innerHTML = `<div class="page"><div class="scrollFrameY" style="overflow-y:auto"><div class="scrollSlider"><div class="tabContent">
+              <h2 class="mainSubTitle">仪表盘</h2>
+              <form class="genericEditForm"><div class="genericEditContainer">
+                <div class="fldContainer statusItem" data-id="DetectionStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">片头片尾探测</div><div class="listItemBodyText secondary">空闲</div></div></div></div></div>
+                <div class="fldContainer statusItem" data-id="SubtitleStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">AI 字幕翻译</div><div class="listItemBodyText secondary">就绪</div></div></div></div></div>
+                <div class="fldContainer statusItem" data-id="SearchIndexStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">中文搜索索引</div><div class="listItemBodyText secondary">就绪</div></div></div></div></div>
+                <div class="buttonGroup"><button type="button" data-data1="StartIntroDetection">开始探测</button><button type="button" data-data1="StopIntroDetection">停止探测</button></div>
+                <div class="captionItem"><h3>API 用量与耗时统计</h3></div>
+                <div class="fldContainer statusItem" data-id="ApiUsageRecentStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">近 7 天统计</div><div class="listItemBodyText secondary">5 集 · 12.4K Tokens</div></div></div></div></div>
+                <div class="fldContainer statusItem" data-id="ApiUsageTotalStatus"><div class="paperList"><div class="listItem"><div class="listItemBody"><div class="listItemBodyText">累计统计与模型</div><div class="listItemBodyText secondary">累计 20 集 · 48.2K Tokens</div></div></div></div></div>
+              </div></form>
+            </div></div></div></div>`;
+            T.detectPages();
+            const det = document.querySelector('[data-id="DetectionStatus"]');
+            const recent = document.querySelector('[data-id="ApiUsageRecentStatus"]');
+            const total = document.querySelector('[data-id="ApiUsageTotalStatus"]');
+            check(det.classList.contains("lumina-col-4"), "Top status card dropped out of 3-up row");
+            check(recent.classList.contains("lumina-col-6") && total.classList.contains("lumina-col-6"),
+                "ApiUsage cards must pair in a 2-up lumina-col-6 row");
+            const innerPad = parseFloat(window.getComputedStyle(recent.querySelector(".listItem")).paddingTop);
+            check(innerPad === 0, `ApiUsageRecentStatus inner listItem padding expected 0px, got ${innerPad}px`);
+            const form = document.querySelector("form.genericEditForm");
+            check(form.getBoundingClientRect().left <= 48, `Dashboard native shell was centered instead of left-aligned: left=${form.getBoundingClientRect().left}`);
+        });
+        await step("Emby 4.11 settings fieldsets, buttons, and status cards stay left-aligned at uniform width", async () => {
+            reset();
+            document.body.innerHTML = `<header class="skinHeader" style="position:fixed;top:0;left:0;width:100%;height:70px">Emby</header>
+              <div class="page"><div class="scrollFrameY"><div class="scrollSlider"><div class="tabContent">
+                <form class="genericEditForm"><div class="mainContentParent">
+                  <div class="verticalSection"><div class="mainSubTitle">字幕翻译</div></div>
+                  <div class="mainContent">
+                    <div class="verticalSection" style="display:flex;flex-direction:column;align-items:center">
+                      <fieldset class="auto-center" style="max-width:420px;margin-left:auto;margin-right:auto">
+                        <div class="fieldset-fields"><div class="inputContainer fieldset-field"><input type="text" data-id="SubtitleConcurrency" value="2"></div></div>
+                      </fieldset>
+                    </div>
+                    <div class="verticalSection"><div class="horizontalSection allSection" style="display:flex;justify-content:center">
+                      <button type="button" class="raised btnButtonItem" data-data1="TestSubtitleApi" style="margin:0 auto">测试翻译接口</button>
+                    </div></div>
+                    <div class="infoBanner statusItem" data-id="ApiUsageSummaryStatus"><div class="infoBanner-primaryText">API 用量统计</div></div>
+                    <fieldset class="auto-center" style="max-width:420px;margin-left:auto;margin-right:auto">
+                      <legend>Exa 术语搜索</legend>
+                      <div class="fieldset-fields">
+                        <div class="toggleContainer fieldset-field"><input type="checkbox" data-id="EnableExaSearch"></div>
+                        <div class="inputContainer fieldset-field"><input type="text" data-id="ExaApiBaseUrl" value="https://api.exa.ai"></div>
+                      </div>
+                    </fieldset>
+                  </div>
+                </div></form>
+              </div></div></div></div>`;
+            T.detectPages();
+            const mainParent = document.querySelector(".mainContentParent");
+            const testBtn = document.querySelector('button[data-data1="TestSubtitleApi"]');
+            const usageCard = document.querySelector('[data-id="ApiUsageSummaryStatus"]');
+            const exaFieldset = document.querySelectorAll("fieldset")[1];
+            const parentRect = mainParent.getBoundingClientRect();
+            const btnRect = testBtn.getBoundingClientRect();
+            const usageRect = usageCard.getBoundingClientRect();
+            const exaRect = exaFieldset.getBoundingClientRect();
+            check(parentRect.left <= 48, `Settings form centered instead of left-aligned: left=${parentRect.left}`);
+            check(Math.abs(btnRect.left - parentRect.left) <= 12, `Test button centered instead of left-aligned: btnLeft=${btnRect.left}, parentLeft=${parentRect.left}`);
+            check(Math.abs(exaRect.left - usageRect.left) <= 12, `Exa fieldset not left-aligned with usage card: exaLeft=${exaRect.left}, usageLeft=${usageRect.left}`);
+            check(Math.abs(exaRect.width - usageRect.width) <= 12, `Exa fieldset narrowed instead of matching full width: exaW=${exaRect.width}, usageW=${usageRect.width}`);
+        });
         T.reset();
         const output = document.createElement("pre");
         output.id = "lumina-test-result";
@@ -845,7 +931,7 @@ test("Lumina client browser regressions", async (t) => {
         const match = output.match(/<pre id="lumina-test-result">([\s\S]*?)<\/pre>/);
         assert.ok(match, "Chromium did not produce test results");
         const results = JSON.parse(match[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
-        assert.equal(results.length, 14, "browser suite did not finish all tests");
+        assert.equal(results.length, 17, "browser suite did not finish all tests");
         for (const result of results) await t.test(result.name, () => assert.ok(result.ok, result.error));
     } finally {
         fs.rmSync(directory, { recursive: true, force: true });

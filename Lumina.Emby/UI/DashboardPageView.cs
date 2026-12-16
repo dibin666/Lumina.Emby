@@ -71,7 +71,26 @@ namespace Lumina.Emby.UI
                 _plugin.UpdateService.StatusChanged += OnPluginUpdateStatusChanged;
             }
 
+            if (_plugin.LogRepository != null)
+            {
+                _plugin.LogRepository.UsageUpdated += OnApiUsageUpdated;
+            }
+
             RefreshOptionsInPlace();
+        }
+
+        private void OnApiUsageUpdated(object sender, EventArgs e)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            RefreshOptionsInPlace();
+            if (!_disposed)
+            {
+                RaiseUIViewInfoChanged();
+            }
         }
 
         private void OnOverviewCacheUpdated(object sender, EventArgs e)
@@ -635,6 +654,17 @@ namespace Lumina.Emby.UI
                 case "OpenUpdateSettings":
                     return Task.FromResult<IPluginUIView>(new PluginUpdateDialogView(_plugin, User));
 
+                case "ResetApiUsage":
+                {
+                    lock (_uiLock)
+                    {
+                        _plugin.LogRepository?.ClearApiUsage();
+                        SetOperationFeedbackLocked(LuminaLocalization.T("dash.fb.usageCleared", lang), ItemStatus.Succeeded);
+                    }
+
+                    break;
+                }
+
                 case "DialogCancel":
                     // Idempotent guard if a user double-clicks the close button while a child dialog is closing.
                     return Task.FromResult<IPluginUIView>(this);
@@ -823,8 +853,9 @@ namespace Lumina.Emby.UI
                     opts.HasOperationFeedback ? LuminaLocalization.ToLocaleText(_operationFeedbackMessage, lang) : string.Empty,
                     _operationFeedbackStatus);
 
-                // 1b. Plugin version & update section (populated before warming early-return so update UI is always live)
+                // 1b. Plugin version & update section + API usage stats (populated before warming early-return so both are always live)
                 UpdatePluginUpdateSection(opts, lang);
+                UpdateApiUsageSection(opts, lang);
 
                 // 2. Active tasks list (intro + subtitle jobs)
                 opts.ActiveTasksList.Clear();
@@ -1257,6 +1288,9 @@ namespace Lumina.Emby.UI
             opts.PrevSeriesPageButton ??= new ButtonItem(LuminaLocalization.T("dash.prevPage", lang)) { Icon = IconNames.navigate_before, CommandId = "DashboardPrevPage" };
             opts.NextSeriesPageButton ??= new ButtonItem(LuminaLocalization.T("dash.nextPage", lang)) { Icon = IconNames.navigate_next, CommandId = "DashboardNextPage" };
             opts.SeriesProgressList ??= new GenericItemList();
+            opts.SpacerUsage ??= new SpacerItem(SpacerSize.Small);
+            opts.ApiUsageCaption ??= new CaptionItem(LuminaLocalization.T("dash.usageCaption", lang)) { Icon = IconNames.analytics };
+            opts.ResetApiUsageButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.resetUsage", lang)) { Icon = IconNames.delete, CommandId = "ResetApiUsage" };
             opts.Spacer3 ??= new SpacerItem(SpacerSize.Small);
             opts.UpdateCaption ??= new CaptionItem(LuminaLocalization.T("dash.updateCaption", lang)) { Icon = IconNames.system_update };
             opts.CheckUpdateButton ??= new ButtonItem(LuminaLocalization.T("dash.btn.checkUpdate", lang)) { Icon = IconNames.update, CommandId = "CheckPluginUpdate" };
@@ -1267,6 +1301,9 @@ namespace Lumina.Emby.UI
             opts.ActiveCaption.Caption = LuminaLocalization.T("dash.activeCaption", lang);
             opts.LibraryCaption.Caption = LuminaLocalization.T("dash.libCaption", lang);
             opts.SeriesCaption.Caption = LuminaLocalization.T("dash.seriesCaption", lang);
+            opts.ApiUsageCaption.Caption = LuminaLocalization.T("dash.usageCaption", lang);
+            opts.ResetApiUsageButton.Caption = LuminaLocalization.T("dash.btn.resetUsage", lang);
+            opts.ResetApiUsageButton.ConfirmationPrompt = LuminaLocalization.T("dash.btn.resetUsageConfirm", lang);
             opts.UpdateCaption.Caption = LuminaLocalization.T("dash.updateCaption", lang);
             opts.StartDetectionButton.Caption = LuminaLocalization.T("dash.btn.startIntro", lang);
             opts.StopDetectionButton.Caption = LuminaLocalization.T("dash.btn.stopIntro", lang);
@@ -1432,6 +1469,27 @@ namespace Lumina.Emby.UI
             opts.RestartEmbyButton.ConfirmationPrompt = LuminaLocalization.T("dash.btn.restartEmbyConfirm", lang);
         }
 
+        private void UpdateApiUsageSection(DashboardOptions opts, LuminaLanguage lang)
+        {
+            var snap = _plugin.LogRepository?.GetApiUsageSummary(7);
+            var (recentLine, totalLine, hasData) = DashboardDataService.BuildApiUsageCardLines(snap, lang);
+            var recentStatus = !hasData
+                ? ItemStatus.None
+                : (snap != null && snap.RecentFailureRatePercent >= 30.0 ? ItemStatus.Warning : ItemStatus.Succeeded);
+
+            opts.ApiUsageRecentStatus = new StatusItem(
+                LuminaLocalization.T("dash.usageRecentLabel", lang),
+                recentLine,
+                recentStatus);
+
+            opts.ApiUsageTotalStatus = new StatusItem(
+                LuminaLocalization.T("dash.usageTotalLabel", lang),
+                totalLine,
+                hasData ? ItemStatus.Succeeded : ItemStatus.None);
+
+            opts.ResetApiUsageButton.IsEnabled = hasData && _plugin.LogRepository != null;
+        }
+
         private string ResolveSeriesDisplayName(long seriesId, LuminaLanguage lang)
         {
             if (_seriesNameCache.TryGetValue(seriesId, out var cached) && !string.IsNullOrWhiteSpace(cached))
@@ -1577,6 +1635,11 @@ namespace Lumina.Emby.UI
                 if (_plugin.UpdateService != null)
                 {
                     _plugin.UpdateService.StatusChanged -= OnPluginUpdateStatusChanged;
+                }
+
+                if (_plugin.LogRepository != null)
+                {
+                    _plugin.LogRepository.UsageUpdated -= OnApiUsageUpdated;
                 }
             }
 

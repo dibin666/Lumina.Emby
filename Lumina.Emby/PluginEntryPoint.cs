@@ -43,6 +43,7 @@ namespace Lumina.Emby
         private readonly ILogger _logger;
 
         private ProcessingLogRepository _logRepo;
+        private SeriesGlossaryRepository _glossaryRepo;
         private SearchIndexRepository _searchRepo;
         private SearchIndexService _searchService;
         private SearchHarmonyPatcher _searchPatcher;
@@ -109,6 +110,7 @@ namespace Lumina.Emby
 
                 var configStore = new Lumina.Emby.Configuration.ConfigurationStore(dataFolder, _logger);
                 _logRepo = new ProcessingLogRepository(dataFolder, _logger);
+                _glossaryRepo = new SeriesGlossaryRepository(dataFolder, _logger);
                 _updateService = new PluginUpdateService(configStore, _appPaths, _appHost, _logRepo, _logger);
 
                 _searchRepo = new SearchIndexRepository(dataFolder, _logger);
@@ -128,7 +130,8 @@ namespace Lumina.Emby
                     _logRepo,
                     dataFolder,
                     _logger,
-                    ffmpegPath);
+                    ffmpegPath,
+                    _glossaryRepo);
                 _subtitleNamePatcher = new SubtitleNamePatcher(_mediaSourceManager, _logger);
                 _webInjectionPatcher = new WebClientInjectionPatcher(_httpResultFactory, _logger);
                 _genericUiSessionPatcher = new GenericUiSessionPatcher(_sessionManager, _authorizationContext, _logger);
@@ -137,6 +140,7 @@ namespace Lumina.Emby
                 {
                     plugin.ConfigStore = configStore;
                     plugin.LogRepository = _logRepo;
+                    plugin.GlossaryRepository = _glossaryRepo;
                     plugin.SearchIndexService = _searchService;
                     plugin.IntroDetectionEngine = _introEngine;
                     plugin.SubtitleTranslationService = _subtitleService;
@@ -156,6 +160,11 @@ namespace Lumina.Emby
                         LuminaEmbyApiService.InvalidateDashboardCache();
                         LuminaEmbyApiService.WarmDashboardCacheInBackground();
                     }
+                };
+                _introEngine.MarkersUpdated += (_, _) =>
+                {
+                    LuminaEmbyApiService.InvalidateDashboardCache();
+                    LuminaEmbyApiService.WarmDashboardCacheInBackground();
                 };
                 _subtitleService.SubtitleCompleted += (_, _) =>
                 {
@@ -519,6 +528,7 @@ namespace Lumina.Emby
             _searchPatcher?.Dispose();
             _searchService?.Dispose();
             _searchRepo?.Dispose();
+            _glossaryRepo?.Dispose();
             _logRepo?.Dispose();
         }
     }

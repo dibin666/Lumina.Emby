@@ -161,6 +161,10 @@ namespace Lumina.Emby.Common
         public string Title { get; set; } = string.Empty;
         public string Label { get; set; } = string.Empty;
         public string MarkerText { get; set; } = string.Empty;
+        public double? IntroStartSec { get; set; }
+        public double? IntroEndSec { get; set; }
+        public double? CreditsStartSec { get; set; }
+        public double DurationSeconds { get; set; }
         public bool HasIntro { get; set; }
         public bool HasOutro { get; set; }
         public bool IsAnalyzed { get; set; }
@@ -183,6 +187,7 @@ namespace Lumina.Emby.Common
         public string LibraryName { get; set; } = string.Empty;
         public string PrimaryImageTag { get; set; } = string.Empty;
         public bool SubtitleAutoEnabled { get; set; }
+        public int GlossaryCount { get; set; }
         public int TotalEpisodes { get; set; }
         public int AnalyzedEpisodes { get; set; }
         public int IntroCount { get; set; }
@@ -812,7 +817,8 @@ namespace Lumina.Emby.Common
                 LibraryId = libId,
                 LibraryName = libName,
                 PrimaryImageTag = TryGetPrimaryImageTag(seriesItem),
-                SubtitleAutoEnabled = seriesItem != null && (subSvc?.IsSeriesAutoEnabled(seriesId) ?? false)
+                SubtitleAutoEnabled = seriesItem != null && (subSvc?.IsSeriesAutoEnabled(seriesId) ?? false),
+                GlossaryCount = seriesId > 0 ? (resolvedPlugin?.GlossaryRepository?.GetCount(seriesId) ?? 0) : 0
             };
 
             if (lm == null || repo == null || seriesId <= 0)
@@ -923,6 +929,10 @@ namespace Lumina.Emby.Common
                     Title = title,
                     Label = $"{epCode} {title}",
                     MarkerText = markerText,
+                    IntroStartSec = hasIntro ? Math.Round(TimeSpan.FromTicks(introStart.StartPositionTicks).TotalSeconds, 2) : null,
+                    IntroEndSec = hasIntro ? Math.Round(TimeSpan.FromTicks(introEnd.StartPositionTicks).TotalSeconds, 2) : null,
+                    CreditsStartSec = hasOutro ? Math.Round(TimeSpan.FromTicks(credits.StartPositionTicks).TotalSeconds, 2) : null,
+                    DurationSeconds = ep.RunTimeTicks.HasValue && ep.RunTimeTicks.Value > 0 ? Math.Round(TimeSpan.FromTicks(ep.RunTimeTicks.Value).TotalSeconds, 2) : 0,
                     HasIntro = hasIntro,
                     HasOutro = hasOutro,
                     IsAnalyzed = isAnalyzed,
@@ -1196,6 +1206,151 @@ namespace Lumina.Emby.Common
             }
 
             return snapshot;
+        }
+
+        public static async Task<SubtitlePreviewResult> PreviewEpisodeSubtitleAsync(
+            long episodeId,
+            string subtitlePath = null,
+            int? streamIndex = null,
+            string sourceLang = null,
+            string targetLang = null,
+            SubtitleOutputMode? outputMode = null,
+            bool? useExa = null,
+            int previewLines = 15,
+            User currentUser = null,
+            LuminaLanguage? language = null,
+            Plugin plugin = null,
+            CancellationToken ct = default)
+        {
+            var resolvedPlugin = plugin ?? Plugin.Instance;
+            var lang = language ?? LuminaLocalization.GetCurrentLanguage();
+            var svc = resolvedPlugin?.SubtitleTranslationService;
+            if (svc == null)
+            {
+                return new SubtitlePreviewResult
+                {
+                    Ok = false,
+                    EpisodeId = episodeId,
+                    Message = LuminaLocalization.T("api.subNotReady", lang)
+                };
+            }
+
+            if (currentUser != null)
+            {
+                var constraint = ResolveFolderAccessConstraint(currentUser, resolvedPlugin?.UserManager, resolvedPlugin?.LibraryManager, out _);
+                var targetItem = episodeId > 0 ? resolvedPlugin?.LibraryManager?.GetItemById(episodeId) : null;
+                if (constraint.NoAccessibleFolders ||
+                    (constraint.RestrictedFolderTokens != null &&
+                     (targetItem == null || !IsItemInAllowedFolders(resolvedPlugin?.LibraryManager, targetItem, constraint.RestrictedFolderTokens))))
+                {
+                    return new SubtitlePreviewResult
+                    {
+                        Ok = false,
+                        EpisodeId = episodeId,
+                        Message = NativeUiLocalization.T("seriesDlg.folderDenied", lang)
+                    };
+                }
+            }
+
+            var res = await svc.PreviewEpisodeTranslationAsync(new SubtitlePreviewRequest
+            {
+                EpisodeId = episodeId,
+                SubtitlePath = subtitlePath,
+                StreamIndex = streamIndex,
+                SourceLanguage = sourceLang,
+                TargetLanguage = targetLang,
+                OutputMode = outputMode,
+                UseExaSearch = useExa,
+                PreviewLineCount = previewLines
+            }, ct).ConfigureAwait(false);
+
+            if (res != null && lang == LuminaLanguage.ZhTw)
+            {
+                res.Message = LuminaLocalization.ToLocaleText(res.Message, lang);
+            }
+
+            return res;
+        }
+
+        public static string FormatTokenCount(long tokens, bool estimated = false)
+        {
+            var prefix = estimated && tokens > 0 ? "~" : string.Empty;
+            if (tokens >= 1_000_000)
+            {
+                return $"{prefix}{(tokens / 1_000_000.0):F2}M";
+            }
+
+            if (tokens >= 1_000)
+            {
+                return $"{prefix}{(tokens / 1_000.0):F1}K";
+            }
+
+            return $"{prefix}{tokens}";
+        }
+
+        public static string FormatAvgDuration(long avgMs)
+        {
+            if (avgMs <= 0)
+            {
+                return "-";
+            }
+
+            var sec = avgMs / 1000.0;
+            if (sec >= 60.0)
+            {
+                var mins = (int)(sec / 60.0);
+                var rem = (int)Math.Round(sec - mins * 60.0);
+                return $"{mins}m{rem:D2}s";
+            }
+
+            return $"{sec:F1}s";
+        }
+
+        public static (string RecentLine, string TotalLine, bool HasData) BuildApiUsageCardLines(
+            ApiUsageSummarySnapshot snap,
+            LuminaLanguage lang)
+        {
+            if (snap == null || (snap.TotalJobs == 0 && snap.TotalPreviewCalls == 0))
+            {
+                var empty = LuminaLocalization.T("dash.usageEmpty", lang);
+                return (empty, empty, false);
+            }
+
+            var recentTokensText = FormatTokenCount(snap.RecentTotalTokens, snap.RecentHasEstimatedTokens);
+            var recentAvgText = FormatAvgDuration(snap.RecentAvgDurationMs);
+            var recentLine = LuminaLocalization.Format(
+                lang,
+                "dash.usageRecentLine",
+                snap.RecentJobs,
+                snap.RecentSucceeded,
+                snap.RecentFailed,
+                snap.RecentFailureRatePercent,
+                recentTokensText,
+                recentAvgText);
+            if (snap.RecentPreviewCalls > 0)
+            {
+                recentLine += LuminaLocalization.Format(lang, "dash.usagePreviewSuffix", snap.RecentPreviewCalls);
+            }
+
+            var totalTokensText = FormatTokenCount(snap.TotalTokens, snap.TotalHasEstimatedTokens);
+            var totalAvgText = FormatAvgDuration(snap.TotalAvgDurationMs);
+            var totalLine = LuminaLocalization.Format(
+                lang,
+                "dash.usageTotalLine",
+                snap.TotalJobs,
+                snap.TotalTranslatedLines,
+                totalTokensText,
+                totalAvgText,
+                snap.TotalFailureRatePercent);
+
+            if (snap.TopModels != null && snap.TopModels.Count > 0)
+            {
+                var modelSummary = string.Join(" / ", snap.TopModels.Take(2).Select(m =>
+                    $"{m.Model} ({FormatTokenCount(m.TotalTokens)}, {FormatAvgDuration(m.AvgDurationMs)})"));
+                totalLine += LuminaLocalization.Format(lang, "dash.usageModelsSuffix", modelSummary);
+            }
+
+            return (recentLine, totalLine, true);
         }
 
         /// <summary>

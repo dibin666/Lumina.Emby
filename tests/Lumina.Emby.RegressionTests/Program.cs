@@ -57,7 +57,11 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Plugin rename checks (Plugin.Name, page/dialog captions, task categories, PluginGuid) and legacy data folder migration", TestRenameAndLegacyDataMigration),
     ("PluginUpdateService offline mock HTTP: version compare, proxy fallback, validation rejects, install + backup + restart, auto-install, UpToDate and 12h task", TestPluginUpdateServiceOffline),
     ("DashboardPageView update UI integration & PluginUpdateDialogView lifecycle, validation, disposal and parent OnDialogResult", TestDashboardAndPluginUpdateDialogView),
-    ("GenericUI session isolation guards: nested dialog Cancel preservation, idempotent double-click/close commands, PageId filter and OwnerDeviceId propagation", TestGenericUiSessionAndDialogLifecycleGuards)
+    ("GenericUI session isolation guards: nested dialog Cancel preservation, idempotent double-click/close commands, PageId filter and OwnerDeviceId propagation", TestGenericUiSessionAndDialogLifecycleGuards),
+    ("Feature 2: ASS bilingual style templates, sign preservation, SRT-to-ASS export, dry-run preview and EpisodeTranslateDialog/SubtitleSettings preview UI", TestAssStyleTemplatesAndDryRunPreview),
+    ("Feature 3: Series glossary repository, prompt injection, AI extraction, manual edit protection and SeriesGlossaryDialogView workflow", TestSeriesGlossaryWorkflowAndDialog),
+    ("Feature 5: Episode intro/outro manual timestamp parsing, validation, save/clear, non-admin guard and EpisodeIntroEditDialogView workflow", TestEpisodeIntroManualEditAndDialog),
+    ("Feature 7: Multi-provider token usage extraction, 7-day/cumulative/per-model API usage stats, Dashboard 2-up cards and REST API permissions", TestApiUsageAnalyticsAndDashboardCards)
 };
 var failures = 0;
 foreach (var (name, run) in tests)
@@ -2024,6 +2028,431 @@ static async Task TestGenericUiSessionAndDialogLifecycleGuards()
     }
 }
 
+static async Task TestAssStyleTemplatesAndDryRunPreview()
+{
+    InMemorySqliteShim.EnsureRegistered();
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+
+    // 1. ASS style templates & positioned fansub sign preservation
+    var sampleAss = string.Join("\r\n", new[]
+    {
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        "Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Hello world",
+        "Dialogue: 0,0:00:04.00,0:00:06.00,Default,,0,0,0,,{\\an8\\pos(640,120)}Episode 1 Sign"
+    });
+
+    var assDoc = AssSubtitleProcessor.Parse(sampleAss);
+    var assTrans = new Dictionary<int, string> { [0] = "你好世界", [1] = "第一集招牌" };
+
+    // KeepOriginal keeps legacy \fscx82\fscy82 behavior
+    var keepOut = AssSubtitleProcessor.ApplyTranslations(assDoc, assTrans, SubtitleOutputMode.BilingualTranslatedTop,
+        SubtitleAssStyleOptions.FromConfiguration(new PluginConfiguration { SubtitleAssStylePreset = SubtitleAssStylePreset.KeepOriginal }));
+    Check(keepOut.Contains(@"你好世界\N{\fscx82\fscy82}Hello world"), "KeepOriginal ASS output altered");
+
+    // AmberGoldSub applies gold primary (&H004FD5FF&) to normal dialogue while protecting positioned \pos sign!
+    var amberCfg = new PluginConfiguration { SubtitleAssStylePreset = SubtitleAssStylePreset.AmberGoldSub };
+    var amberOut = AssSubtitleProcessor.ApplyTranslations(assDoc, assTrans, SubtitleOutputMode.BilingualTranslatedTop,
+        SubtitleAssStyleOptions.FromConfiguration(amberCfg));
+    Check(amberOut.Contains(@"\1c&H004FD5FF&") && amberOut.Contains("你好世界") && amberOut.Contains(@"\fscx76\fscy76"),
+        $"AmberGoldSub did not apply expected primary/secondary ASS overrides:\n{amberOut}");
+    Check(amberOut.Contains(@"{\an8\pos(640,120)}第一集招牌\N{\fscx76\fscy76}Episode 1 Sign"),
+        $"Positioned fansub sign must preserve original positioning without style clobber:\n{amberOut}");
+
+    // Custom style normalizes hex color and applies font/size/outline
+    var customCfg = new PluginConfiguration
+    {
+        SubtitleAssStylePreset = SubtitleAssStylePreset.Custom,
+        SubtitleAssPrimaryFont = "Noto Sans CJK SC",
+        SubtitleAssPrimaryFontSize = 58,
+        SubtitleAssPrimaryColor = "ff8800",
+        SubtitleAssSecondaryColor = "#aaaaaa",
+        SubtitleAssOutlineColor = "#112233",
+        SubtitleAssSecondaryScalePercent = 72,
+        SubtitleAssOutlineWidth = 2.5
+    };
+    customCfg.Normalize();
+    Check(customCfg.SubtitleAssPrimaryColor == "#FF8800", $"Hex color normalize failed: {customCfg.SubtitleAssPrimaryColor}");
+    var customOut = AssSubtitleProcessor.ApplyTranslations(assDoc, assTrans, SubtitleOutputMode.BilingualOriginalTop,
+        SubtitleAssStyleOptions.FromConfiguration(customCfg));
+    Check(customOut.Contains(@"\fnNoto Sans CJK SC") && customOut.Contains(@"\fs58") && customOut.Contains(@"\1c&H000088FF&"),
+        $"Custom ASS style tags missing:\n{customOut}");
+
+    // 2. SRT -> Styled ASS export
+    var sampleSrt = "1\n00:00:01,250 --> 00:00:03,750\n<i>Hello</i>, Frieren!\n\n2\n00:00:05,000 --> 00:00:07,500\nLet's go.\n";
+    var parsedSrt = SrtVttSubtitleProcessor.Parse("ep1.en.srt", sampleSrt);
+    var srtTrans = new Dictionary<int, string> { [0] = "⟪T0⟫你好⟪T1⟫，芙莉莲！", [1] = "我们走吧。" };
+    var netflixStyle = SubtitleAssStyleOptions.FromConfiguration(new PluginConfiguration
+    {
+        SubtitleAssStylePreset = SubtitleAssStylePreset.NetflixClean,
+        SubtitleConvertSrtToAssForStyle = true
+    });
+    var exportedAss = SrtVttSubtitleProcessor.ExportAsStyledAss(parsedSrt, srtTrans, SubtitleOutputMode.BilingualTranslatedTop, netflixStyle);
+    Check(exportedAss.Contains("[V4+ Styles]") &&
+          exportedAss.Contains("PlayResX: 1920") &&
+          exportedAss.Contains("Style: LuminaPrimary,Noto Sans CJK SC,64,") &&
+          exportedAss.Contains("Dialogue: 0,0:00:01.25,0:00:03.75,LuminaPrimary,,0,0,0,,{\\i1}你好{\\i0}，芙莉莲！\\N"),
+        $"ExportAsStyledAss output unexpected:\n{exportedAss}");
+
+    // 3. Dry-run Preview via offline mock LLM + Glossary injection + zero files written + Preview API usage logged
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+    var tempDbDir = Path.Combine(fx.DirectoryPath, "dbs");
+    Directory.CreateDirectory(tempDbDir);
+    using var logRepo = new ProcessingLogRepository(tempDbDir, null);
+    using var glossaryRepo = new SeriesGlossaryRepository(tempDbDir, null);
+    glossaryRepo.ReplaceSeriesGlossary(11, new[]
+    {
+        new GlossaryEntry { SourceTerm = "Frieren", TargetTerm = "芙莉莲", Note = "主角" }
+    });
+
+    string? capturedRequestBody = null;
+    using var mockHandler = new MockHttpMessageHandler(req =>
+    {
+        capturedRequestBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+        var payload = "{\"choices\":[{\"message\":{\"content\":\"{\\\"translations\\\":[{\\\"id\\\":0,\\\"text\\\":\\\"你好，芙莉莲！\\\"}]}\"}}],\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":35,\"total_tokens\":155}}";
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
+    });
+
+    fx.Config.Update(c =>
+    {
+        c.SubtitleApiProvider = SubtitleApiProvider.OpenAIChatCompletions;
+        c.SubtitleApiBaseUrl = "http://mock.local/v1";
+        c.SubtitleModelName = "gpt-4o-mini";
+        c.SubtitleAssStylePreset = SubtitleAssStylePreset.AmberGoldSub;
+        c.SubtitleConvertSrtToAssForStyle = true;
+    });
+
+    using var subSvc = new SubtitleTranslationService(
+        fx.Plugin.LibraryManager, null, null, fx.Config, logRepo, tempDbDir, null,
+        glossaryRepo: glossaryRepo, llmHttpHandler: mockHandler);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.SubtitleTranslationService), subSvc);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.LogRepository), logRepo);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.GlossaryRepository), glossaryRepo);
+
+    var frierenDir = Path.Combine(fx.DirectoryPath, "frieren");
+    var beforeFiles = Directory.GetFiles(frierenDir).OrderBy(x => x).ToArray();
+
+    // 3a. Preview from EpisodeTranslateDialogView
+    using var epDlg = new EpisodeTranslateDialogView(fx.Plugin, 101, fx.AdminUserDto);
+    var epOpts = (EpisodeTranslateDialogOptions)epDlg.ContentData;
+    epOpts.TargetLanguage = "zh-TW";
+    var cmdRes = await epDlg.RunCommand("", "PreviewEpisodeSubtitle", "");
+    Check(cmdRes == epDlg, "PreviewEpisodeSubtitle must return dialog in-place");
+    Check(epOpts.HasPreviewResult && epOpts.HasPreviewLines && epOpts.PreviewLinesList.Count == 1,
+        $"EpisodeTranslateDialogView preview lines missing (hasRes={epOpts.HasPreviewResult}, count={epOpts.PreviewLinesList.Count})");
+    Check(epOpts.PreviewLinesList[0].PrimaryText.Contains("你好，芙莉莲！"), $"Unexpected preview line: {epOpts.PreviewLinesList[0].PrimaryText}");
+    Check(epOpts.TargetLanguage == "zh-TW", "Preview must preserve editable TargetLanguage");
+    Check(capturedRequestBody != null && capturedRequestBody.Contains("Frieren => 芙莉莲"),
+        "Preview LLM prompt must include series glossary");
+
+    var afterFiles = Directory.GetFiles(frierenDir).OrderBy(x => x).ToArray();
+    Check(beforeFiles.SequenceEqual(afterFiles), "Dry-run preview must NOT write any files to disk");
+
+    // Preview usage recorded with isPreview = true
+    var usage = logRepo.GetApiUsageSummary(7);
+    Check(usage.RecentPreviewCalls == 1 && usage.RecentJobs == 0 && usage.RecentTotalTokens == 155,
+        $"Preview usage mismatch: previews={usage.RecentPreviewCalls}, jobs={usage.RecentJobs}, tokens={usage.RecentTotalTokens}");
+
+    // 3b. SubtitleSettingsPageView ChangeAssStylePreset + Save + PreviewManualSubtitle
+    using var subPage = new SubtitleSettingsPageView(fx.Plugin);
+    var sOpts = (SubtitleOptions)subPage.ContentData;
+    Check(sOpts.IsStyledAssPreset && !sOpts.IsCustomAssStyle, "AmberGoldSub should set IsStyledAssPreset=true, IsCustomAssStyle=false");
+    sOpts.SubtitleAssStylePreset = SubtitleAssStylePreset.Custom.ToString();
+    var presetRes = await subPage.RunCommand("", "ChangeAssStylePreset", "");
+    Check(presetRes == subPage && sOpts.IsStyledAssPreset && sOpts.IsCustomAssStyle, "ChangeAssStylePreset -> Custom failed");
+    sOpts.SubtitleAssPrimaryColor = "#00FFAA";
+    sOpts.EnableAutoGlossaryExtraction = false;
+    await subPage.OnSaveCommand("", "PageSave", "");
+    Check(fx.Config.Current.SubtitleAssStylePreset == SubtitleAssStylePreset.Custom &&
+          fx.Config.Current.SubtitleAssPrimaryColor == "#00FFAA" &&
+          !fx.Config.Current.EnableAutoGlossaryExtraction,
+        "SubtitleSettingsPageView did not persist ASS style & auto-glossary fields");
+}
+
+static async Task TestSeriesGlossaryWorkflowAndDialog()
+{
+    InMemorySqliteShim.EnsureRegistered();
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+    var tempDbDir = Path.Combine(fx.DirectoryPath, "glossary-dbs");
+    Directory.CreateDirectory(tempDbDir);
+    using var logRepo = new ProcessingLogRepository(tempDbDir, null);
+    using var glossaryRepo = new SeriesGlossaryRepository(tempDbDir, null);
+
+    // 1. Parse/Format/Merge rules (manual entries never overwritten by auto-extracted)
+    var parsed = SeriesGlossaryRepository.ParseGlossaryText(
+        "// comment line\nFrieren = 芙莉莲 # 主角\nFern => 菲伦\nStark -> 修塔尔克\nHimmel：辛美尔\n");
+    Check(parsed.Count == 4 && parsed[0].Note == "主角" && parsed[3].TargetTerm == "辛美尔",
+        $"ParseGlossaryText unexpected count/content: {parsed.Count}");
+
+    glossaryRepo.ReplaceSeriesGlossary(11, parsed);
+    Check(glossaryRepo.GetCount(11) == 4, "Expected 4 saved glossary entries");
+
+    var added = glossaryRepo.MergeExtractedTerms(11, new[]
+    {
+        new GlossaryEntry { SourceTerm = "frieren", TargetTerm = "弗里伦(不应覆盖)" },
+        new GlossaryEntry { SourceTerm = "Eisen", TargetTerm = "艾泽", Note = "矮人战士" }
+    });
+    Check(added == 1, $"Expected 1 merged term (ignoring existing frieren), got {added}");
+    var listAfterMerge = glossaryRepo.ListEntries(11);
+    Check(listAfterMerge.First(e => e.SourceTerm.Equals("Frieren", StringComparison.OrdinalIgnoreCase)).TargetTerm == "芙莉莲",
+        "MergeExtractedTerms must never overwrite user's manual glossary entry");
+    Check(listAfterMerge.Any(e => e.SourceTerm == "Eisen" && e.AutoExtracted), "New extracted term Eisen missing");
+
+    // 2. SeriesEpisodesDialogView -> OpenSeriesGlossary -> AI Extract -> Save -> Parent refreshes button count
+    using var mockHandler = new MockHttpMessageHandler(_ =>
+    {
+        var payload = "{\"choices\":[{\"message\":{\"content\":\"{\\\"terms\\\":[{\\\"source\\\":\\\"Heiter\\\",\\\"target\\\":\\\"海塔\\\",\\\"note\\\":\\\"僧侣\\\"}]}\"}}],\"usage\":{\"prompt_tokens\":80,\"completion_tokens\":25,\"total_tokens\":105}}";
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
+    });
+
+    fx.Config.Update(c =>
+    {
+        c.SubtitleApiBaseUrl = "http://mock.local/v1";
+        c.SubtitleModelName = "gpt-4o-mini";
+    });
+    using var subSvc = new SubtitleTranslationService(
+        fx.Plugin.LibraryManager, null, null, fx.Config, logRepo, tempDbDir, null,
+        glossaryRepo: glossaryRepo, llmHttpHandler: mockHandler);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.SubtitleTranslationService), subSvc);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.GlossaryRepository), glossaryRepo);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.LogRepository), logRepo);
+
+    using var serDlg = new SeriesEpisodesDialogView(fx.Plugin, 11, allowAdminActions: true, user: fx.AdminUserDto);
+    var serOpts = (SeriesEpisodesDialogOptions)serDlg.ContentData;
+    Check(serOpts.GlossaryButton.Caption == "术语表 (5)", $"Expected GlossaryButton '术语表 (5)', got '{serOpts.GlossaryButton.Caption}'");
+
+    var gView = await serDlg.RunCommand("", "OpenSeriesGlossary", "");
+    Check(gView is SeriesGlossaryDialogView, "Expected SeriesGlossaryDialogView");
+    var gDlg = (SeriesGlossaryDialogView)gView!;
+    await serDlg.Cancel(); // Emby calls Cancel on parent before pushing child
+
+    // AI extract merges into editor without losing existing entries
+    var extCmd = await gDlg.RunCommand("", "AutoExtractGlossary", "");
+    Check(extCmd == gDlg, "AutoExtractGlossary should refresh dialog in-place");
+    var gOpts = (SeriesGlossaryDialogOptions)gDlg.ContentData;
+    Check(gOpts.GlossaryText.Contains("Heiter = 海塔") && gOpts.GlossaryText.Contains("Frieren = 芙莉莲"),
+        $"AI extract did not merge into editor text:\n{gOpts.GlossaryText}");
+
+    await gDlg.OnOkCommand("", "DialogOk", "");
+    Check(glossaryRepo.GetCount(11) == 6, $"Expected 6 glossary entries after save, got {glossaryRepo.GetCount(11)}");
+
+    serDlg.OnDialogResult(gDlg, completedOk: true, data: null);
+    Check(serDlg.HasMutated && serOpts.GlossaryButton.Caption == "术语表 (6)",
+        $"Parent SeriesEpisodesDialogView did not update glossary count (caption='{serOpts.GlossaryButton.Caption}')");
+
+    // Non-admin user must NOT see GlossaryButton or open SeriesGlossaryDialogView
+    using var nonAdminSerDlg = new SeriesEpisodesDialogView(fx.Plugin, 11, allowAdminActions: false, user: fx.AllowedRestrictedUserDto);
+    var nonAdminOpts = (SeriesEpisodesDialogOptions)nonAdminSerDlg.ContentData;
+    Check(!nonAdminOpts.GlossaryButton.IsVisible, "Non-admin must not see GlossaryButton");
+    var deniedGlossary = false;
+    try { await nonAdminSerDlg.RunCommand("", "OpenSeriesGlossary", ""); } catch (EmbyUserException) { deniedGlossary = true; }
+    Check(deniedGlossary, "Non-admin must be blocked from OpenSeriesGlossary");
+}
+
+static async Task TestEpisodeIntroManualEditAndDialog()
+{
+    InMemorySqliteShim.EnsureRegistered();
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+
+    // 1. MarkerTimeHelper parsing & formatting
+    Check(MarkerTimeHelper.TryParseTimeInput("01:30", out var t1) && Math.Abs(t1!.Value - 90.0) < 0.01, "01:30 parse failed");
+    Check(MarkerTimeHelper.TryParseTimeInput("00:01:30.5", out var t2) && Math.Abs(t2!.Value - 90.5) < 0.01, "hh:mm:ss.5 parse failed");
+    Check(MarkerTimeHelper.TryParseTimeInput("1365", out var t3) && Math.Abs(t3!.Value - 1365.0) < 0.01, "raw seconds parse failed");
+    Check(MarkerTimeHelper.TryParseTimeInput("01：25", out var t4) && Math.Abs(t4!.Value - 85.0) < 0.01, "full-width colon parse failed");
+    Check(MarkerTimeHelper.TryParseTimeInput("   ", out var tEmpty) && !tEmpty.HasValue, "blank should yield null");
+    Check(!MarkerTimeHelper.TryParseTimeInput("abc", out _), "invalid text must fail");
+    Check(!MarkerTimeHelper.TryParseTimeInput("-5", out _), "negative seconds must fail");
+    Check(MarkerTimeHelper.FormatSeconds(90.0) == "01:30" && MarkerTimeHelper.FormatSeconds(90.5) == "01:30.5",
+        $"FormatSeconds unexpected: {MarkerTimeHelper.FormatSeconds(90.0)} / {MarkerTimeHelper.FormatSeconds(90.5)}");
+
+    // 2. IntroDetectionEngine manual save/validate/clear preserving regular chapters
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+    var tempDbDir = Path.Combine(fx.DirectoryPath, "intro-dbs");
+    Directory.CreateDirectory(tempDbDir);
+    using var logRepo = new ProcessingLogRepository(tempDbDir, null);
+    using var cacheRepo = new IntroCacheRepository(tempDbDir, null);
+
+    var ep101 = (Episode)fx.Plugin.LibraryManager.GetItemById(101);
+    ep101.RunTimeTicks = TimeSpan.FromMinutes(24).Ticks;
+
+    var chapterStore = new Dictionary<long, List<ChapterInfo>>
+    {
+        [101] = new()
+        {
+            new ChapterInfo { Name = "Prologue", MarkerType = MarkerType.Chapter, StartPositionTicks = 0 },
+            new ChapterInfo { Name = "Part A", MarkerType = MarkerType.Chapter, StartPositionTicks = TimeSpan.FromSeconds(120).Ticks }
+        }
+    };
+
+    var itemRepo = StubProxy.Create<IItemRepository>((method, args) =>
+    {
+        if (method.Name == "GetChapters" && args![0] is BaseItem bi)
+            return chapterStore.TryGetValue(bi.InternalId, out var ch) ? new List<ChapterInfo>(ch) : new List<ChapterInfo>();
+        if (method.Name == "SaveChapters" && args![0] is long id && args[2] is List<ChapterInfo> saved)
+        {
+            chapterStore[id] = new List<ChapterInfo>(saved);
+            return null;
+        }
+        return StubProxy.EmptyReturn(method.ReturnType);
+    });
+
+    using var engine = new IntroDetectionEngine(fx.Plugin.LibraryManager, itemRepo, "ffmpeg", fx.Config, cacheRepo, null, logRepo);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.ItemRepository), itemRepo);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.IntroDetectionEngine), engine);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.LogRepository), logRepo);
+
+    // Validation rejections
+    Check(!engine.SaveManualMarkers(101, 10, null, null).Ok, "IntroStart without IntroEnd must fail");
+    Check(!engine.SaveManualMarkers(101, 90, 80, null).Ok, "IntroEnd <= IntroStart must fail");
+    Check(!engine.SaveManualMarkers(101, 0, 2000, null).Ok, "IntroEnd > duration must fail");
+    Check(!engine.SaveManualMarkers(101, 0, 90, 80).Ok, "CreditsStart <= IntroEnd must fail");
+
+    // 3. SeriesEpisodesDialogView -> OpenEpisodeMarkers:101 -> Save -> Parent refreshes MarkerText!
+    using var serDlg = new SeriesEpisodesDialogView(fx.Plugin, 11, allowAdminActions: true, user: fx.AdminUserDto);
+    var serOpts = (SeriesEpisodesDialogOptions)serDlg.ContentData;
+    Check(serOpts.EpisodesList[0].Button2?.CommandId == "OpenEpisodeMarkers:101",
+        $"Admin episode row missing OpenEpisodeMarkers Button2: {serOpts.EpisodesList[0].Button2?.CommandId}");
+
+    var mView = await serDlg.RunCommand("", "OpenEpisodeMarkers:101", "");
+    Check(mView is EpisodeIntroEditDialogView, "Expected EpisodeIntroEditDialogView");
+    var mDlg = (EpisodeIntroEditDialogView)mView!;
+    await serDlg.Cancel();
+
+    var mOpts = (EpisodeIntroEditDialogOptions)mDlg.ContentData;
+    mOpts.IntroStartText = "00:15";
+    mOpts.IntroEndText = "01:45";
+    mOpts.OutroStartText = "22:30";
+    await mDlg.OnOkCommand("", "DialogOk", "");
+
+    // Verify native Emby chapters updated AND regular chapters preserved!
+    var savedCh = chapterStore[101];
+    Check(savedCh.Any(c => c.Name == "Prologue" && c.MarkerType == MarkerType.Chapter) &&
+          savedCh.Any(c => c.MarkerType == MarkerType.IntroStart && c.StartPositionTicks == TimeSpan.FromSeconds(15).Ticks) &&
+          savedCh.Any(c => c.MarkerType == MarkerType.IntroEnd && c.StartPositionTicks == TimeSpan.FromSeconds(105).Ticks) &&
+          savedCh.Any(c => c.MarkerType == MarkerType.CreditsStart && c.StartPositionTicks == TimeSpan.FromSeconds(1350).Ticks),
+        "Manual markers not persisted cleanly alongside regular chapters");
+
+    var info = cacheRepo.GetEpisodeAnalyzedInfo(101);
+    Check(info.Exists && info.Source == "Manual", $"Expected Manual source in cache, got ({info.Exists}, '{info.Source}')");
+
+    serDlg.OnDialogResult(mDlg, completedOk: true, data: null);
+    Check(serDlg.HasMutated && serOpts.EpisodesList[0].SecondaryText.Contains("片头 00:15-01:45") &&
+          serOpts.EpisodesList[0].SecondaryText.Contains("片尾 22:30"),
+        $"Parent SeriesEpisodesDialogView did not refresh MarkerText: {serOpts.EpisodesList[0].SecondaryText}");
+
+    // Clear removes only Intro/Credits while keeping Prologue & Part A
+    var clearRes = engine.ClearEpisodeMarkers(101);
+    Check(clearRes.Ok &&
+          chapterStore[101].Count == 2 &&
+          chapterStore[101].All(c => c.MarkerType == MarkerType.Chapter),
+        "ClearEpisodeMarkers must remove only intro/outro markers");
+
+    // Non-admin user must NOT see Button2 or open EpisodeIntroEditDialogView
+    using var nonAdminSerDlg = new SeriesEpisodesDialogView(fx.Plugin, 11, allowAdminActions: false, user: fx.AllowedRestrictedUserDto);
+    var naOpts = (SeriesEpisodesDialogOptions)nonAdminSerDlg.ContentData;
+    Check(naOpts.EpisodesList[0].Button2 == null, "Non-admin episode row must not expose intro marker button");
+    var deniedMarker = false;
+    try { await nonAdminSerDlg.RunCommand("", "OpenEpisodeMarkers:101", ""); } catch (EmbyUserException) { deniedMarker = true; }
+    Check(deniedMarker, "Non-admin must be blocked from OpenEpisodeMarkers");
+}
+
+static async Task TestApiUsageAnalyticsAndDashboardCards()
+{
+    InMemorySqliteShim.EnsureRegistered();
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+
+    // 1. Multi-provider token usage extraction (OpenAI Chat, OpenAI Responses, Anthropic, Gemini + fallback estimation)
+    var oaiChat = LlmTranslationClient.ExtractUsageStats(SubtitleApiProvider.OpenAIChatCompletions,
+        "{\"usage\":{\"prompt_tokens\":300,\"completion_tokens\":120,\"total_tokens\":420}}", "", "", "");
+    Check(!oaiChat.IsEstimated && oaiChat.PromptTokens == 300 && oaiChat.CompletionTokens == 120 && oaiChat.TotalTokens == 420,
+        "OpenAI Chat usage parse failed");
+
+    var oaiResp = LlmTranslationClient.ExtractUsageStats(SubtitleApiProvider.OpenAIResponses,
+        "{\"usage\":{\"input_tokens\":210,\"output_tokens\":90}}", "", "", "");
+    Check(!oaiResp.IsEstimated && oaiResp.TotalTokens == 300, "OpenAI Responses usage parse failed");
+
+    var anth = LlmTranslationClient.ExtractUsageStats(SubtitleApiProvider.Anthropic,
+        "{\"usage\":{\"input_tokens\":500,\"output_tokens\":250}}", "", "", "");
+    Check(!anth.IsEstimated && anth.TotalTokens == 750, "Anthropic usage parse failed");
+
+    var gem = LlmTranslationClient.ExtractUsageStats(SubtitleApiProvider.Gemini,
+        "{\"usageMetadata\":{\"promptTokenCount\":400,\"candidatesTokenCount\":150,\"thoughtsTokenCount\":50,\"totalTokenCount\":600}}", "", "", "");
+    Check(!gem.IsEstimated && gem.PromptTokens == 400 && gem.CompletionTokens == 200 && gem.TotalTokens == 600,
+        "Gemini usage parse failed");
+
+    var est = LlmTranslationClient.ExtractUsageStats(SubtitleApiProvider.OpenAIChatCompletions,
+        "{\"choices\":[]}", "系统提示", "用户文本", "中文译文");
+    Check(est.IsEstimated && est.TotalTokens > 0, "Fallback token estimation failed");
+
+    // 2. 7-day vs cumulative aggregation, failure rate, avg latency, top models
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+    var tempDbDir = Path.Combine(fx.DirectoryPath, "usage-dbs");
+    Directory.CreateDirectory(tempDbDir);
+    using var logRepo = new ProcessingLogRepository(tempDbDir, null);
+    TestHelpers.SetPluginService(fx.Plugin, nameof(Plugin.LogRepository), logRepo);
+
+    var tenDaysAgoMs = DateTimeOffset.UtcNow.AddDays(-10).ToUnixTimeMilliseconds();
+    logRepo.RecordApiUsage("OpenAIChatCompletions", "gpt-4o-mini", LogResult.Success, 4, 120, 2000, 1000, 3000, false, 12000, 11, 101, "葬送的芙莉莲", "S01E01", isPreview: false, createdAtMsOverride: tenDaysAgoMs);
+    logRepo.RecordApiUsage("Gemini", "gemini-2.5-flash", LogResult.Success, 3, 90, 1500, 700, 2200, false, 8000, 11, 102, "葬送的芙莉莲", "S01E02", isPreview: false);
+    logRepo.RecordApiUsage("Gemini", "gemini-2.5-flash", LogResult.Failed, 1, 0, 500, 0, 500, false, 4000, 11, 103, "葬送的芙莉莲", "S01E03", isPreview: false);
+    logRepo.RecordApiUsage("Gemini", "gemini-2.5-flash", LogResult.Success, 1, 15, 200, 100, 300, true, 2500, 11, 101, "葬送的芙莉莲", "S01E01", isPreview: true);
+
+    var summary = logRepo.GetApiUsageSummary(7);
+    Check(summary.RecentJobs == 2 && summary.RecentSucceeded == 1 && summary.RecentFailed == 1 && summary.RecentPreviewCalls == 1,
+        $"Recent 7d counts wrong: jobs={summary.RecentJobs}, succ={summary.RecentSucceeded}, fail={summary.RecentFailed}, prev={summary.RecentPreviewCalls}");
+    Check(Math.Abs(summary.RecentFailureRatePercent - 50.0) < 0.1 && summary.RecentAvgDurationMs == 8000 && summary.RecentTotalTokens == 3000,
+        $"Recent 7d metrics wrong: failRate={summary.RecentFailureRatePercent}, avgMs={summary.RecentAvgDurationMs}, tokens={summary.RecentTotalTokens}");
+    Check(summary.TotalJobs == 3 && summary.TotalSucceeded == 2 && summary.TotalTokens == 6000 && summary.TotalAvgDurationMs == 10000,
+        $"Total metrics wrong: jobs={summary.TotalJobs}, tokens={summary.TotalTokens}, avgMs={summary.TotalAvgDurationMs}");
+    Check(summary.TopModels.Count == 2, $"Expected 2 models in TopModels, got {summary.TopModels.Count}");
+
+    // 3. DashboardPageView renders ApiUsage cards live + ResetApiUsage command + layout invariants intact
+    using var dashView = new DashboardPageView(fx.Plugin);
+    var dOpts = (DashboardOptions)dashView.ContentData;
+    Check(dOpts.ApiUsageRecentStatus.StatusText.Contains("2 集") &&
+          dOpts.ApiUsageRecentStatus.StatusText.Contains("3.0K Tokens") &&
+          dOpts.ApiUsageRecentStatus.StatusText.Contains("试翻 1 次"),
+        $"Dashboard ApiUsageRecentStatus unexpected: {dOpts.ApiUsageRecentStatus.StatusText}");
+    Check(dOpts.ApiUsageTotalStatus.StatusText.Contains("累计 3 集") &&
+          dOpts.ApiUsageTotalStatus.StatusText.Contains("6.0K Tokens") &&
+          dOpts.ResetApiUsageButton.IsEnabled,
+        $"Dashboard ApiUsageTotalStatus unexpected: {dOpts.ApiUsageTotalStatus.StatusText}");
+
+    // Reset clears stats and updates cards
+    await dashView.RunCommand("", "ResetApiUsage", "");
+    Check(dOpts.ApiUsageRecentStatus.StatusText == "暂无翻译调用记录" && !dOpts.ResetApiUsageButton.IsEnabled,
+        $"ResetApiUsage did not clear Dashboard cards: {dOpts.ApiUsageRecentStatus.StatusText}");
+
+    // 4. REST API permissions: non-admin rejected on Usage / Glossary / Intro markers
+    var nonAdminSession = StubProxy.Create<ISessionContext>((m, _) =>
+        m.Name == "GetUser" ? fx.AllowedRestrictedUser : StubProxy.EmptyReturn(m.ReturnType));
+    var nonAdminApi = new LuminaEmbyApiService(null, nonAdminSession, null, fx.Plugin.UserManager);
+
+    var threwUsage = false;
+    try { nonAdminApi.Get(new GetSubtitleApiUsageRequest()); } catch (SecurityException) { threwUsage = true; }
+    Check(threwUsage, "/LuminaEmby/Subtitles/Usage must reject non-admin");
+
+    var threwGlossary = false;
+    try { nonAdminApi.Get(new GetSeriesGlossaryRequest { SeriesId = 11 }); } catch (SecurityException) { threwGlossary = true; }
+    Check(threwGlossary, "/LuminaEmby/Series/{id}/Glossary must reject non-admin");
+
+    var threwMarker = false;
+    try { nonAdminApi.Get(new GetEpisodeIntroMarkersRequest { EpisodeId = 101 }); } catch (SecurityException) { threwMarker = true; }
+    Check(threwMarker, "/LuminaEmby/Intro/Episode/{id} must reject non-admin");
+
+    var adminSession = StubProxy.Create<ISessionContext>((m, _) =>
+        m.Name == "GetUser" ? fx.AdminUser : StubProxy.EmptyReturn(m.ReturnType));
+    var adminApi = new LuminaEmbyApiService(null, adminSession, null, fx.Plugin.UserManager);
+    var adminUsage = adminApi.Get(new GetSubtitleApiUsageRequest { Days = 7 });
+    Check(adminUsage != null && adminUsage.RecentDays == 7, "Admin /LuminaEmby/Subtitles/Usage must succeed");
+}
+
 static byte[] BuildValidPePayload(int sizeBytes, byte seed)
 {
     var data = new byte[sizeBytes];
@@ -2473,6 +2902,52 @@ public static class InMemorySqliteShim
 {
     private static int _registered;
     private static readonly ConcurrentDictionary<string, List<LogRow>> Tables = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, List<UsageRow>> UsageTables = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, List<GlossaryRow>> GlossaryTables = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Dictionary<long, AnalyzedRow>> AnalyzedTables = new(StringComparer.OrdinalIgnoreCase);
+
+    public sealed class UsageRow
+    {
+        public long Id;
+        public long CreatedAt;
+        public string Provider = "";
+        public string Model = "";
+        public long SeriesId;
+        public long EpisodeId;
+        public string SeriesName = "";
+        public string EpisodeLabel = "";
+        public string Result = "";
+        public int Batches;
+        public int TranslatedLines;
+        public long PromptTokens;
+        public long CompletionTokens;
+        public long TotalTokens;
+        public int UsageEstimated;
+        public long DurationMs;
+        public int IsPreview;
+    }
+
+    public sealed class GlossaryRow
+    {
+        public long Id;
+        public long SeriesId;
+        public string SourceTerm = "";
+        public string TargetTerm = "";
+        public string Note = "";
+        public int AutoExtracted;
+        public long UpdatedAt;
+    }
+
+    public sealed class AnalyzedRow
+    {
+        public long ItemId;
+        public long MtimeTicks;
+        public long FileSize;
+        public int HasIntro;
+        public int HasOutro;
+        public string Source = "";
+        public long UpdatedAt;
+    }
 
     public sealed class LogRow
     {
@@ -2515,6 +2990,16 @@ public static class InMemorySqliteShim
             var rows = Tables.GetOrAdd(dbPath, _ => new List<LogRow>());
             lock (rows) rows.Clear();
         }
+        else if (sql.StartsWith("DELETE FROM api_usage_records", StringComparison.OrdinalIgnoreCase))
+        {
+            var rows = UsageTables.GetOrAdd(dbPath, _ => new List<UsageRow>());
+            lock (rows) rows.Clear();
+        }
+        else if (sql.StartsWith("DELETE FROM analyzed_episodes", StringComparison.OrdinalIgnoreCase) && !sql.Contains("WHERE", StringComparison.OrdinalIgnoreCase))
+        {
+            var dict = AnalyzedTables.GetOrAdd(dbPath, _ => new Dictionary<long, AnalyzedRow>());
+            lock (dict) dict.Clear();
+        }
     }
 
     public static object PrepareSql(object connState, string sql) => new StmtState { DbPath = (string)connState, Sql = sql };
@@ -2526,6 +3011,12 @@ public static class InMemorySqliteShim
         if (!st.Executed)
         {
             st.Executed = true;
+            if (TryHandleAuxiliaryTables(st))
+            {
+                st.Cursor++;
+                return st.Results != null && st.Cursor < st.Results.Count;
+            }
+
             var rows = Tables.GetOrAdd(st.DbPath, _ => new List<LogRow>());
             lock (rows)
             {
@@ -2574,6 +3065,259 @@ public static class InMemorySqliteShim
 
         st.Cursor++;
         return st.Results != null && st.Cursor < st.Results.Count;
+    }
+
+    private static bool TryHandleAuxiliaryTables(StmtState st)
+    {
+        var sql = st.Sql;
+
+        // --- api_usage_records ---
+        if (sql.Contains("api_usage_records", StringComparison.OrdinalIgnoreCase))
+        {
+            var rows = UsageTables.GetOrAdd(st.DbPath, _ => new List<UsageRow>());
+            lock (rows)
+            {
+                if (sql.StartsWith("INSERT INTO api_usage_records", StringComparison.OrdinalIgnoreCase))
+                {
+                    var nextId = rows.Count == 0 ? 1 : rows[^1].Id + 1;
+                    rows.Add(new UsageRow
+                    {
+                        Id = nextId,
+                        CreatedAt = Convert.ToInt64(st.Params[0] ?? 0L),
+                        Provider = Convert.ToString(st.Params[1]) ?? "",
+                        Model = Convert.ToString(st.Params[2]) ?? "",
+                        SeriesId = Convert.ToInt64(st.Params[3] ?? 0L),
+                        EpisodeId = Convert.ToInt64(st.Params[4] ?? 0L),
+                        SeriesName = Convert.ToString(st.Params[5]) ?? "",
+                        EpisodeLabel = Convert.ToString(st.Params[6]) ?? "",
+                        Result = Convert.ToString(st.Params[7]) ?? "",
+                        Batches = Convert.ToInt32(st.Params[8] ?? 0),
+                        TranslatedLines = Convert.ToInt32(st.Params[9] ?? 0),
+                        PromptTokens = Convert.ToInt64(st.Params[10] ?? 0L),
+                        CompletionTokens = Convert.ToInt64(st.Params[11] ?? 0L),
+                        TotalTokens = Convert.ToInt64(st.Params[12] ?? 0L),
+                        UsageEstimated = Convert.ToInt32(st.Params[13] ?? 0),
+                        DurationMs = Convert.ToInt64(st.Params[14] ?? 0L),
+                        IsPreview = Convert.ToInt32(st.Params[15] ?? 0)
+                    });
+                    st.Results = new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.StartsWith("DELETE FROM api_usage_records", StringComparison.OrdinalIgnoreCase))
+                {
+                    rows.Clear();
+                    st.Results = new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.Contains("GROUP BY provider, model", StringComparison.OrdinalIgnoreCase))
+                {
+                    st.Results = rows
+                        .Where(r => !string.IsNullOrEmpty(r.Model))
+                        .GroupBy(r => (r.Provider, r.Model))
+                        .Select(g =>
+                        {
+                            var succDurs = g.Where(x => x.IsPreview == 0 && x.Result == "Success" && x.DurationMs > 0).Select(x => (double)x.DurationMs).ToList();
+                            return new
+                            {
+                                Key = g.Key,
+                                Jobs = g.Count(x => x.IsPreview == 0),
+                                Succ = g.Count(x => x.IsPreview == 0 && x.Result == "Success"),
+                                Fail = g.Count(x => x.IsPreview == 0 && x.Result == "Failed"),
+                                Toks = g.Sum(x => x.TotalTokens),
+                                AvgMs = succDurs.Count > 0 ? succDurs.Average() : 0.0
+                            };
+                        })
+                        .OrderByDescending(x => x.Toks)
+                        .ThenByDescending(x => x.Jobs)
+                        .Take(3)
+                        .Select(x => new object?[] { x.Key.Provider, x.Key.Model, x.Jobs, x.Succ, x.Fail, x.Toks, x.AvgMs })
+                        .ToList();
+                    return true;
+                }
+
+                if (sql.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+                {
+                    IEnumerable<UsageRow> q = rows;
+                    if (sql.Contains("created_at >= ?", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var cutoff = Convert.ToInt64(st.Params[0] ?? 0L);
+                        q = q.Where(r => r.CreatedAt >= cutoff);
+                    }
+                    var list = q.ToList();
+                    var succDurs = list.Where(x => x.IsPreview == 0 && x.Result == "Success" && x.DurationMs > 0).Select(x => (double)x.DurationMs).ToList();
+                    st.Results = new List<object?[]>
+                    {
+                        new object?[]
+                        {
+                            list.Count(x => x.IsPreview == 0),
+                            list.Count(x => x.IsPreview == 0 && x.Result == "Success"),
+                            list.Count(x => x.IsPreview == 0 && x.Result == "Failed"),
+                            list.Count(x => x.IsPreview == 1),
+                            list.Where(x => x.IsPreview == 0).Sum(x => (long)x.TranslatedLines),
+                            list.Sum(x => x.PromptTokens),
+                            list.Sum(x => x.CompletionTokens),
+                            list.Sum(x => x.TotalTokens),
+                            succDurs.Count > 0 ? succDurs.Average() : 0.0,
+                            list.Any(x => x.UsageEstimated != 0) ? 1 : 0
+                        }
+                    };
+                    return true;
+                }
+            }
+
+            st.Results = new List<object?[]>();
+            return true;
+        }
+
+        // --- series_glossaries ---
+        if (sql.Contains("series_glossaries", StringComparison.OrdinalIgnoreCase))
+        {
+            var rows = GlossaryTables.GetOrAdd(st.DbPath, _ => new List<GlossaryRow>());
+            lock (rows)
+            {
+                if (sql.StartsWith("DELETE FROM series_glossaries", StringComparison.OrdinalIgnoreCase))
+                {
+                    var sid = Convert.ToInt64(st.Params[0] ?? 0L);
+                    rows.RemoveAll(r => r.SeriesId == sid);
+                    st.Results = new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.StartsWith("INSERT", StringComparison.OrdinalIgnoreCase))
+                {
+                    var sid = Convert.ToInt64(st.Params[0] ?? 0L);
+                    var src = Convert.ToString(st.Params[1]) ?? "";
+                    var tgt = Convert.ToString(st.Params[2]) ?? "";
+                    var note = Convert.ToString(st.Params[3]) ?? "";
+                    var isIgnore = sql.Contains("OR IGNORE", StringComparison.OrdinalIgnoreCase);
+                    var auto = isIgnore ? 1 : Convert.ToInt32(st.Params[4] ?? 0);
+                    var upd = isIgnore ? Convert.ToInt64(st.Params[4] ?? 0L) : Convert.ToInt64(st.Params[5] ?? 0L);
+
+                    var existing = rows.FirstOrDefault(r => r.SeriesId == sid && string.Equals(r.SourceTerm, src, StringComparison.OrdinalIgnoreCase));
+                    if (existing != null)
+                    {
+                        if (!isIgnore)
+                        {
+                            existing.TargetTerm = tgt;
+                            existing.Note = note;
+                            existing.AutoExtracted = auto;
+                            existing.UpdatedAt = upd;
+                        }
+                    }
+                    else
+                    {
+                        var nextId = rows.Count == 0 ? 1 : rows[^1].Id + 1;
+                        rows.Add(new GlossaryRow
+                        {
+                            Id = nextId,
+                            SeriesId = sid,
+                            SourceTerm = src,
+                            TargetTerm = tgt,
+                            Note = note,
+                            AutoExtracted = auto,
+                            UpdatedAt = upd
+                        });
+                    }
+                    st.Results = new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.Contains("GROUP BY series_id", StringComparison.OrdinalIgnoreCase))
+                {
+                    st.Results = rows.GroupBy(r => r.SeriesId)
+                        .Select(g => new object?[] { g.Key, g.Count() })
+                        .ToList();
+                    return true;
+                }
+
+                if (sql.StartsWith("SELECT COUNT(*)", StringComparison.OrdinalIgnoreCase))
+                {
+                    var sid = Convert.ToInt64(st.Params[0] ?? 0L);
+                    st.Results = new List<object?[]> { new object?[] { (long)rows.Count(r => r.SeriesId == sid) } };
+                    return true;
+                }
+
+                if (sql.StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var sid = Convert.ToInt64(st.Params[0] ?? 0L);
+                    st.Results = rows
+                        .Where(r => r.SeriesId == sid)
+                        .OrderBy(r => r.AutoExtracted)
+                        .ThenBy(r => r.Id)
+                        .Select(r => new object?[] { r.SourceTerm, r.TargetTerm, r.Note, r.AutoExtracted, r.UpdatedAt })
+                        .ToList();
+                    return true;
+                }
+            }
+
+            st.Results = new List<object?[]>();
+            return true;
+        }
+
+        // --- analyzed_episodes & fp_cache ---
+        if (sql.Contains("analyzed_episodes", StringComparison.OrdinalIgnoreCase) ||
+            sql.Contains("fp_cache", StringComparison.OrdinalIgnoreCase))
+        {
+            var dict = AnalyzedTables.GetOrAdd(st.DbPath, _ => new Dictionary<long, AnalyzedRow>());
+            lock (dict)
+            {
+                if (sql.StartsWith("INSERT OR REPLACE INTO analyzed_episodes", StringComparison.OrdinalIgnoreCase))
+                {
+                    var id = Convert.ToInt64(st.Params[0] ?? 0L);
+                    dict[id] = new AnalyzedRow
+                    {
+                        ItemId = id,
+                        MtimeTicks = Convert.ToInt64(st.Params[1] ?? 0L),
+                        FileSize = Convert.ToInt64(st.Params[2] ?? 0L),
+                        HasIntro = Convert.ToInt32(st.Params[3] ?? 0),
+                        HasOutro = Convert.ToInt32(st.Params[4] ?? 0),
+                        Source = Convert.ToString(st.Params[5]) ?? "",
+                        UpdatedAt = Convert.ToInt64(st.Params[6] ?? 0L)
+                    };
+                    st.Results = new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.StartsWith("DELETE FROM analyzed_episodes", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (st.Params.TryGetValue(0, out var rawId)) dict.Remove(Convert.ToInt64(rawId ?? 0L));
+                    else dict.Clear();
+                    st.Results = new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.StartsWith("SELECT source FROM analyzed_episodes", StringComparison.OrdinalIgnoreCase))
+                {
+                    var id = Convert.ToInt64(st.Params[0] ?? 0L);
+                    st.Results = dict.TryGetValue(id, out var row)
+                        ? new List<object?[]> { new object?[] { row.Source } }
+                        : new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.StartsWith("SELECT mtime_ticks, file_size FROM analyzed_episodes", StringComparison.OrdinalIgnoreCase))
+                {
+                    var id = Convert.ToInt64(st.Params[0] ?? 0L);
+                    st.Results = dict.TryGetValue(id, out var row)
+                        ? new List<object?[]> { new object?[] { row.MtimeTicks, row.FileSize } }
+                        : new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.StartsWith("SELECT item_id FROM analyzed_episodes", StringComparison.OrdinalIgnoreCase))
+                {
+                    st.Results = dict.Keys.Select(k => new object?[] { k }).ToList();
+                    return true;
+                }
+            }
+
+            st.Results = new List<object?[]>();
+            return true;
+        }
+
+        return false;
     }
 
     private static List<LogRow> ApplyFilters(List<LogRow> rows, string sql, Dictionary<int, object?> prm, out int nextIdx)

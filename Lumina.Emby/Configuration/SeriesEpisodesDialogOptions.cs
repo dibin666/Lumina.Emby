@@ -62,6 +62,15 @@ namespace Lumina.Emby.Configuration
             IsVisible = true
         };
 
+        [VisibleCondition(nameof(ShowAdminActions), SimpleCondition.IsTrue)]
+        public ButtonItem GlossaryButton { get; set; } = new(NativeUiLocalization.T("seriesDlg.btn.glossary"))
+        {
+            Icon = IconNames.menu_book,
+            CommandId = "OpenSeriesGlossary",
+            IsEnabled = true,
+            IsVisible = true
+        };
+
         public ButtonItem RefreshButton { get; set; } = new(NativeUiLocalization.T("seriesDlg.btn.refresh"))
         {
             Icon = IconNames.refresh,

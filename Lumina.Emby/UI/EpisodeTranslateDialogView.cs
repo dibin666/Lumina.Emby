@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Emby.Web.GenericEdit.Common;
 using Emby.Web.GenericEdit.Elements;
+using Emby.Web.GenericEdit.Elements.List;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Plugins.UI;
 using MediaBrowser.Model.Plugins.UI.Views;
@@ -31,6 +33,7 @@ namespace Lumina.Emby.UI
         private string _outputMode = SubtitleOutputMode.BilingualTranslatedTop.ToString();
         private bool _useExaSearch;
         private bool _overwriteExisting;
+        private SubtitlePreviewResult _lastPreview;
 
         public long EpisodeId => _episodeId;
         public SubtitleJobSnapshot SubmittedJob { get; private set; }
@@ -84,7 +87,7 @@ namespace Lumina.Emby.UI
             ContentData = opts;
         }
 
-        public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
+        public override async Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
         {
             if (!string.IsNullOrWhiteSpace(commandId) &&
                 (commandId.StartsWith("OpenEpisodeTranslate", StringComparison.Ordinal) ||
@@ -93,22 +96,98 @@ namespace Lumina.Emby.UI
                 if (TryParseMatchingEpisodeId(commandId, data, itemId, out var requestedId) && requestedId == _episodeId)
                 {
                     // Idempotent guard for rapid double-clicks while this episode dialog is already active.
-                    return Task.FromResult<IPluginUIView>(this);
+                    return this;
                 }
 
-                return Task.FromResult<IPluginUIView>(null);
+                return null;
+            }
+
+            if (string.Equals(commandId, "PreviewEpisodeSubtitle", StringComparison.Ordinal))
+            {
+                var lang = LuminaLocalization.GetCurrentLanguage();
+                if (!DashboardDataService.CanUserDtoTranslateSubtitles(User, _plugin))
+                {
+                    throw new EmbyUserException(LuminaLocalization.T("api.subPermDenied", lang), null);
+                }
+
+                EpisodeTranslateDialogOptions posted;
+                string sourceLang;
+                string trackKey;
+                string targetLang;
+                string outputModeRaw;
+                bool useExa;
+
+                lock (_uiLock)
+                {
+                    posted = ContentData as EpisodeTranslateDialogOptions;
+                    if (posted != null)
+                    {
+                        _selectedSourceLanguage = string.IsNullOrWhiteSpace(posted.SelectedSourceLanguage)
+                            ? "ALL"
+                            : posted.SelectedSourceLanguage.Trim();
+                        CaptureEditableFieldsUnlocked(posted);
+                    }
+
+                    sourceLang = _selectedSourceLanguage;
+                    trackKey = _selectedTrackKey;
+                    targetLang = _targetLanguage;
+                    outputModeRaw = _outputMode;
+                    useExa = _useExaSearch;
+                }
+
+                var domainUser = DashboardDataService.ResolveUserFromDto(User, _plugin);
+                var parsedMode = DashboardDataService.ParseOutputMode(outputModeRaw);
+                string subtitlePath = null;
+                int? streamIndex = null;
+                if (!string.IsNullOrWhiteSpace(trackKey))
+                {
+                    if (trackKey.StartsWith("embedded:", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(trackKey.Substring("embedded:".Length), out var sIdx))
+                    {
+                        streamIndex = sIdx;
+                    }
+                    else
+                    {
+                        subtitlePath = trackKey;
+                    }
+                }
+
+                var previewRes = await DashboardDataService.PreviewEpisodeSubtitleAsync(
+                    episodeId: _episodeId,
+                    subtitlePath: subtitlePath,
+                    streamIndex: streamIndex,
+                    sourceLang: string.Equals(sourceLang, "ALL", StringComparison.OrdinalIgnoreCase) ? null : sourceLang,
+                    targetLang: string.IsNullOrWhiteSpace(targetLang) ? null : targetLang,
+                    outputMode: parsedMode,
+                    useExa: useExa,
+                    previewLines: 15,
+                    currentUser: domainUser,
+                    language: lang,
+                    plugin: _plugin,
+                    ct: CancellationToken.None).ConfigureAwait(false);
+
+                lock (_uiLock)
+                {
+                    _lastPreview = previewRes;
+                    _snapshot = DashboardDataService.GetEpisodeSubtitles(_episodeId, lang, _plugin);
+                    var targetOpts = posted ?? ContentData as EpisodeTranslateDialogOptions ?? new EpisodeTranslateDialogOptions();
+                    PopulateOptions(targetOpts, _snapshot, lang, autoSelectDefaultTrack: false);
+                    ContentData = targetOpts;
+                }
+
+                return this;
             }
 
             if (!string.Equals(commandId, "FilterEpisodeSubLang", StringComparison.Ordinal))
             {
-                return Task.FromResult<IPluginUIView>(null);
+                return null;
             }
 
             lock (_uiLock)
             {
                 if (ContentData is not EpisodeTranslateDialogOptions posted)
                 {
-                    return Task.FromResult<IPluginUIView>(null);
+                    return null;
                 }
 
                 var postedLang = string.IsNullOrWhiteSpace(posted.SelectedSourceLanguage)
@@ -117,7 +196,7 @@ namespace Lumina.Emby.UI
 
                 if (string.Equals(postedLang, _selectedSourceLanguage, StringComparison.OrdinalIgnoreCase))
                 {
-                    return Task.FromResult<IPluginUIView>(null);
+                    return null;
                 }
 
                 _selectedSourceLanguage = postedLang;
@@ -129,7 +208,7 @@ namespace Lumina.Emby.UI
                 // Repopulate all [Browsable(false)] select lists and status fields on the posted options
                 // in-place without firing a duplicate UIViewInfoChanged event.
                 PopulateOptions(posted, _snapshot, lang, autoSelectDefaultTrack: false);
-                return Task.FromResult<IPluginUIView>(this);
+                return this;
             }
         }
 
@@ -484,6 +563,71 @@ namespace Lumina.Emby.UI
 
             opts.UseExaSearch = _useExaSearch;
             opts.OverwriteExisting = _overwriteExisting;
+
+            opts.PreviewTranslateButton ??= new ButtonItem(NativeUiLocalization.T("epDlg.btn.preview", lang))
+            {
+                Icon = IconNames.visibility,
+                CommandId = "PreviewEpisodeSubtitle"
+            };
+            opts.PreviewTranslateButton.Caption = NativeUiLocalization.T("epDlg.btn.preview", lang);
+            opts.PreviewTranslateButton.IsEnabled = snap.HasTranslatableTracks;
+
+            opts.PreviewLinesList ??= new GenericItemList();
+            opts.PreviewLinesList.Clear();
+
+            if (_lastPreview != null)
+            {
+                opts.HasPreviewResult = true;
+                if (_lastPreview.Ok)
+                {
+                    var tokensStr = DashboardDataService.FormatTokenCount(_lastPreview.TotalTokens, _lastPreview.UsageEstimated);
+                    var meta = NativeUiLocalization.Format(
+                        lang,
+                        "epDlg.previewMeta",
+                        _lastPreview.ModelName,
+                        _lastPreview.PreviewedLines,
+                        _lastPreview.TotalSourceLines,
+                        _lastPreview.OutputFormat,
+                        _lastPreview.GlossaryCount,
+                        tokensStr,
+                        _lastPreview.ElapsedMs / 1000.0);
+                    opts.PreviewSummaryStatus = new StatusItem(
+                        NativeUiLocalization.T("epDlg.previewSummaryLabel", lang),
+                        meta,
+                        ItemStatus.Succeeded);
+
+                    foreach (var line in _lastPreview.Lines)
+                    {
+                        opts.PreviewLinesList.Add(new GenericListItem(
+                            IconNames.subtitles,
+                            $"#{line.Index}  {line.Translated}",
+                            line.Original)
+                        {
+                            IconMode = ItemListIconMode.SmallRegular,
+                            Status = ItemStatus.None
+                        });
+                    }
+
+                    opts.HasPreviewLines = opts.PreviewLinesList.Count > 0;
+                }
+                else
+                {
+                    opts.PreviewSummaryStatus = new StatusItem(
+                        NativeUiLocalization.T("epDlg.previewSummaryLabel", lang),
+                        NativeUiLocalization.ToLocaleText(_lastPreview.Message, lang),
+                        ItemStatus.Failed);
+                    opts.HasPreviewLines = false;
+                }
+            }
+            else
+            {
+                opts.HasPreviewResult = false;
+                opts.HasPreviewLines = false;
+                opts.PreviewSummaryStatus = new StatusItem(
+                    NativeUiLocalization.T("epDlg.previewSummaryLabel", lang),
+                    string.Empty,
+                    ItemStatus.None);
+            }
         }
 
         private static string BuildItemHeader(EpisodeSubtitlesSnapshot snap, string fallbackTitle)

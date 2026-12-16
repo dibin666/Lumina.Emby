@@ -178,6 +178,27 @@ namespace Lumina.Emby.Configuration
         [DisplayNameL(nameof(LuminaStrings.DashSeriesList), typeof(LuminaStrings))]
         public GenericItemList SeriesProgressList { get; set; } = new();
 
+        public SpacerItem SpacerUsage { get; set; } = new(SpacerSize.Small);
+
+        public CaptionItem ApiUsageCaption { get; set; } = new(LuminaLocalization.T("dash.usageCaption"))
+        {
+            Icon = IconNames.analytics
+        };
+
+        [DisplayNameL(nameof(LuminaStrings.DashUsageRecent), typeof(LuminaStrings))]
+        public StatusItem ApiUsageRecentStatus { get; set; } = new(LuminaLocalization.T("dash.usageRecentLabel"), LuminaLocalization.T("dash.usageEmpty"), ItemStatus.None);
+
+        [DisplayNameL(nameof(LuminaStrings.DashUsageTotal), typeof(LuminaStrings))]
+        public StatusItem ApiUsageTotalStatus { get; set; } = new(LuminaLocalization.T("dash.usageTotalLabel"), LuminaLocalization.T("dash.usageEmpty"), ItemStatus.None);
+
+        public ButtonItem ResetApiUsageButton { get; set; } = new(LuminaLocalization.T("dash.btn.resetUsage"))
+        {
+            Icon = IconNames.delete,
+            CommandId = "ResetApiUsage",
+            ConfirmationPrompt = LuminaLocalization.T("dash.btn.resetUsageConfirm"),
+            IsEnabled = false
+        };
+
         public SpacerItem Spacer3 { get; set; } = new(SpacerSize.Small);
 
         public CaptionItem UpdateCaption { get; set; } = new(LuminaLocalization.T("dash.updateCaption"))

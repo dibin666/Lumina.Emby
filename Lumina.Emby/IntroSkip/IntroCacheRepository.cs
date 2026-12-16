@@ -193,6 +193,48 @@ namespace Lumina.Emby.IntroSkip
             }
         }
 
+        public (bool Exists, string Source) GetEpisodeAnalyzedInfo(long itemId)
+        {
+            try
+            {
+                var rows = _db.Query(
+                    "SELECT source FROM analyzed_episodes WHERE item_id = ?;",
+                    r => r.GetString(0),
+                    itemId);
+                if (rows.Count > 0)
+                {
+                    return (true, rows[0] ?? string.Empty);
+                }
+            }
+            catch
+            {
+                // ignore
+            }
+
+            return (false, string.Empty);
+        }
+
+        public void DeleteEpisodeRecord(long itemId, bool deleteFingerprints = true)
+        {
+            if (itemId <= 0)
+            {
+                return;
+            }
+
+            try
+            {
+                _db.Execute("DELETE FROM analyzed_episodes WHERE item_id = ?;", itemId);
+                if (deleteFingerprints)
+                {
+                    _db.Execute("DELETE FROM fp_cache WHERE item_id = ?;", itemId);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[Lumina.Emby] Failed deleting intro cache for episode {itemId}: {ex.Message}");
+            }
+        }
+
         public System.Collections.Generic.HashSet<long> GetAllAnalyzedEpisodeIds()
         {
             var set = new System.Collections.Generic.HashSet<long>();

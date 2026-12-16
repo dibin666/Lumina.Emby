@@ -143,6 +143,104 @@ namespace Lumina.Emby.Api
         public string JobId { get; set; }
     }
 
+    [Route("/LuminaEmby/Subtitles/Preview", "POST", Summary = "Dry-run preview translation for the first N lines of a subtitle track")]
+    [Authenticated]
+    public sealed class PreviewEpisodeSubtitleRequest : IReturn<SubtitlePreviewResult>
+    {
+        public long EpisodeId { get; set; }
+        public string SubtitlePath { get; set; }
+        public int? StreamIndex { get; set; }
+        public string SourceLanguage { get; set; }
+        public string TargetLanguage { get; set; }
+        public string OutputMode { get; set; }
+        public bool? UseExaSearch { get; set; }
+        public int? PreviewLineCount { get; set; }
+    }
+
+    [Route("/LuminaEmby/Subtitles/Usage", "GET", Summary = "Get subtitle translation API usage and latency statistics")]
+    [Authenticated]
+    public sealed class GetSubtitleApiUsageRequest : IReturn<ApiUsageSummarySnapshot>
+    {
+        public int Days { get; set; } = 7;
+    }
+
+    [Route("/LuminaEmby/Subtitles/Usage/Reset", "POST", Summary = "Clear stored subtitle translation API usage statistics")]
+    [Authenticated]
+    public sealed class ResetSubtitleApiUsageRequest : IReturn<ActionAckResponse>
+    {
+    }
+
+    [Route("/LuminaEmby/Series/{SeriesId}/Glossary", "GET", Summary = "Get per-series subtitle translation glossary")]
+    [Authenticated]
+    public sealed class GetSeriesGlossaryRequest : IReturn<SeriesGlossarySnapshot>
+    {
+        [ApiMember(Name = "SeriesId", ParameterType = "path", IsRequired = true)]
+        public long SeriesId { get; set; }
+    }
+
+    [Route("/LuminaEmby/Series/{SeriesId}/Glossary", "POST", Summary = "Save per-series subtitle translation glossary")]
+    [Authenticated]
+    public sealed class SaveSeriesGlossaryRequest : IReturn<SeriesGlossarySnapshot>
+    {
+        [ApiMember(Name = "SeriesId", ParameterType = "path", IsRequired = true)]
+        public long SeriesId { get; set; }
+        public string RawText { get; set; }
+        public List<GlossaryEntry> Entries { get; set; }
+    }
+
+    [Route("/LuminaEmby/Series/{SeriesId}/Glossary/Extract", "POST", Summary = "AI-extract glossary terms from a series' first available subtitle")]
+    [Authenticated]
+    public sealed class ExtractSeriesGlossaryRequest : IReturn<GlossaryExtractResult>
+    {
+        [ApiMember(Name = "SeriesId", ParameterType = "path", IsRequired = true)]
+        public long SeriesId { get; set; }
+    }
+
+    [Route("/LuminaEmby/Intro/Episode/{EpisodeId}", "GET", Summary = "Get intro/outro marker details for a single episode")]
+    [Authenticated]
+    public sealed class GetEpisodeIntroMarkersRequest : IReturn<EpisodeMarkerSnapshot>
+    {
+        [ApiMember(Name = "EpisodeId", ParameterType = "path", IsRequired = true)]
+        public long EpisodeId { get; set; }
+    }
+
+    [Route("/LuminaEmby/Intro/Episode/{EpisodeId}", "POST", Summary = "Save manual intro/outro markers for a single episode")]
+    [Authenticated]
+    public sealed class SaveEpisodeIntroMarkersRequest : IReturn<SaveEpisodeIntroMarkersResponse>
+    {
+        [ApiMember(Name = "EpisodeId", ParameterType = "path", IsRequired = true)]
+        public long EpisodeId { get; set; }
+        public double? IntroStartSec { get; set; }
+        public double? IntroEndSec { get; set; }
+        public double? CreditsStartSec { get; set; }
+        public string IntroStartText { get; set; }
+        public string IntroEndText { get; set; }
+        public string CreditsStartText { get; set; }
+    }
+
+    [Route("/LuminaEmby/Intro/Episode/{EpisodeId}/Clear", "POST", Summary = "Clear intro/outro markers for a single episode")]
+    [Authenticated]
+    public sealed class ClearEpisodeIntroMarkersRequest : IReturn<ActionAckResponse>
+    {
+        [ApiMember(Name = "EpisodeId", ParameterType = "path", IsRequired = true)]
+        public long EpisodeId { get; set; }
+    }
+
+    [Route("/LuminaEmby/Intro/Episode/{EpisodeId}/Redetect", "POST", Summary = "Re-detect intro/outro markers for a single episode")]
+    [Authenticated]
+    public sealed class RedetectEpisodeIntroMarkersRequest : IReturn<ActionAckResponse>
+    {
+        [ApiMember(Name = "EpisodeId", ParameterType = "path", IsRequired = true)]
+        public long EpisodeId { get; set; }
+    }
+
+    public sealed class SaveEpisodeIntroMarkersResponse
+    {
+        public bool Ok { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public EpisodeMarkerSnapshot Snapshot { get; set; }
+    }
+
     [Route("/LuminaEmby/Subtitles/TestApi", "POST", Summary = "Test configured LLM subtitle translation API")]
     [Authenticated]
     public sealed class TestSubtitleApiRequest : IReturn<ActionAckResponse>
@@ -186,6 +284,16 @@ namespace Lumina.Emby.Api
         public int? SubtitleTimeoutSeconds { get; set; }
         public string SubtitleTargetLanguage { get; set; }
         public string SubtitleOutputMode { get; set; }
+        public string SubtitleAssStylePreset { get; set; }
+        public string SubtitleAssPrimaryFont { get; set; }
+        public int? SubtitleAssPrimaryFontSize { get; set; }
+        public string SubtitleAssPrimaryColor { get; set; }
+        public string SubtitleAssSecondaryColor { get; set; }
+        public string SubtitleAssOutlineColor { get; set; }
+        public int? SubtitleAssSecondaryScalePercent { get; set; }
+        public double? SubtitleAssOutlineWidth { get; set; }
+        public bool? SubtitleConvertSrtToAssForStyle { get; set; }
+        public bool? EnableAutoGlossaryExtraction { get; set; }
         public string SubtitleCustomPrompt { get; set; }
         public bool? EnableExaSearch { get; set; }
         public string ExaApiBaseUrl { get; set; }
@@ -784,6 +892,199 @@ namespace Lumina.Emby.Api
             return DashboardDataService.GetSubtitleJob(request.JobId, lang, Plugin.Instance);
         }
 
+        public SubtitlePreviewResult Post(PreviewEpisodeSubtitleRequest request)
+        {
+            var currentUser = EnsureSubtitleTranslationPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var mode = DashboardDataService.ParseOutputMode(request?.OutputMode);
+            var lines = request?.PreviewLineCount ?? 15;
+
+            return DashboardDataService.PreviewEpisodeSubtitleAsync(
+                episodeId: request?.EpisodeId ?? 0,
+                subtitlePath: request?.SubtitlePath,
+                streamIndex: request?.StreamIndex,
+                sourceLang: request?.SourceLanguage,
+                targetLang: request?.TargetLanguage,
+                outputMode: mode,
+                useExa: request?.UseExaSearch,
+                previewLines: lines,
+                currentUser: currentUser,
+                language: lang,
+                plugin: Plugin.Instance,
+                ct: CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        public ApiUsageSummarySnapshot Get(GetSubtitleApiUsageRequest request)
+        {
+            EnsureAdminPermission();
+            var days = request != null && request.Days > 0 ? request.Days : 7;
+            return Plugin.Instance?.LogRepository?.GetApiUsageSummary(days)
+                   ?? new ApiUsageSummarySnapshot { RecentDays = Math.Clamp(days, 1, 365) };
+        }
+
+        public ActionAckResponse Post(ResetSubtitleApiUsageRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            Plugin.Instance?.LogRepository?.ClearApiUsage();
+            return new ActionAckResponse
+            {
+                Accepted = true,
+                Message = LuminaLocalization.T("dash.fb.usageCleared", lang)
+            };
+        }
+
+        public SeriesGlossarySnapshot Get(GetSeriesGlossaryRequest request)
+        {
+            EnsureAdminPermission();
+            var plugin = Plugin.Instance;
+            var sid = request?.SeriesId ?? 0;
+            var entries = plugin?.GlossaryRepository?.ListEntries(sid) ?? new List<GlossaryEntry>();
+            var seriesName = sid > 0 ? (plugin?.LibraryManager?.GetItemById(sid)?.Name ?? string.Empty) : string.Empty;
+            return new SeriesGlossarySnapshot
+            {
+                SeriesId = sid,
+                SeriesName = seriesName,
+                Count = entries.Count,
+                RawText = SeriesGlossaryRepository.FormatGlossaryText(entries),
+                Entries = entries
+            };
+        }
+
+        public SeriesGlossarySnapshot Post(SaveSeriesGlossaryRequest request)
+        {
+            EnsureAdminPermission();
+            var plugin = Plugin.Instance;
+            var sid = request?.SeriesId ?? 0;
+            var repo = plugin?.GlossaryRepository;
+            if (repo == null || sid <= 0)
+            {
+                return new SeriesGlossarySnapshot { SeriesId = sid };
+            }
+
+            var entries = request.Entries != null
+                ? request.Entries
+                : SeriesGlossaryRepository.ParseGlossaryText(request.RawText);
+            repo.ReplaceSeriesGlossary(sid, entries);
+            var saved = repo.ListEntries(sid);
+            var seriesName = plugin?.LibraryManager?.GetItemById(sid)?.Name ?? string.Empty;
+            return new SeriesGlossarySnapshot
+            {
+                SeriesId = sid,
+                SeriesName = seriesName,
+                Count = saved.Count,
+                RawText = SeriesGlossaryRepository.FormatGlossaryText(saved),
+                Entries = saved
+            };
+        }
+
+        public GlossaryExtractResult Post(ExtractSeriesGlossaryRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var svc = Plugin.Instance?.SubtitleTranslationService;
+            if (svc == null)
+            {
+                return new GlossaryExtractResult { Ok = false, Message = LuminaLocalization.T("api.subNotReady", lang) };
+            }
+
+            var res = svc.ExtractSeriesGlossaryAsync(request?.SeriesId ?? 0, CancellationToken.None, saveToRepository: true)
+                .GetAwaiter().GetResult();
+            if (res != null && lang == LuminaLanguage.ZhTw)
+            {
+                res.Message = LuminaLocalization.ToLocaleText(res.Message, lang);
+            }
+
+            return res;
+        }
+
+        public EpisodeMarkerSnapshot Get(GetEpisodeIntroMarkersRequest request)
+        {
+            EnsureAdminPermission();
+            var engine = Plugin.Instance?.IntroDetectionEngine;
+            return engine?.GetEpisodeMarkerDetails(request?.EpisodeId ?? 0)
+                   ?? new EpisodeMarkerSnapshot { EpisodeId = request?.EpisodeId ?? 0 };
+        }
+
+        public SaveEpisodeIntroMarkersResponse Post(SaveEpisodeIntroMarkersRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var engine = Plugin.Instance?.IntroDetectionEngine;
+            if (engine == null || request == null)
+            {
+                return new SaveEpisodeIntroMarkersResponse
+                {
+                    Ok = false,
+                    Message = LuminaLocalization.T("api.introNotReady", lang)
+                };
+            }
+
+            double? introStart = request.IntroStartSec;
+            double? introEnd = request.IntroEndSec;
+            double? creditsStart = request.CreditsStartSec;
+
+            if (!introStart.HasValue && request.IntroStartText != null)
+            {
+                if (!MarkerTimeHelper.TryParseTimeInput(request.IntroStartText, out introStart))
+                {
+                    return new SaveEpisodeIntroMarkersResponse { Ok = false, Message = NativeUiLocalization.T("markerDlg.err.invalidIntroStart", lang) };
+                }
+            }
+
+            if (!introEnd.HasValue && request.IntroEndText != null)
+            {
+                if (!MarkerTimeHelper.TryParseTimeInput(request.IntroEndText, out introEnd))
+                {
+                    return new SaveEpisodeIntroMarkersResponse { Ok = false, Message = NativeUiLocalization.T("markerDlg.err.invalidIntroEnd", lang) };
+                }
+            }
+
+            if (!creditsStart.HasValue && request.CreditsStartText != null)
+            {
+                if (!MarkerTimeHelper.TryParseTimeInput(request.CreditsStartText, out creditsStart))
+                {
+                    return new SaveEpisodeIntroMarkersResponse { Ok = false, Message = NativeUiLocalization.T("markerDlg.err.invalidOutroStart", lang) };
+                }
+            }
+
+            var (ok, msg, snap) = engine.SaveManualMarkers(request.EpisodeId, introStart, introEnd, creditsStart);
+            return new SaveEpisodeIntroMarkersResponse
+            {
+                Ok = ok,
+                Message = LuminaLocalization.ToLocaleText(msg, lang),
+                Snapshot = snap
+            };
+        }
+
+        public ActionAckResponse Post(ClearEpisodeIntroMarkersRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var engine = Plugin.Instance?.IntroDetectionEngine;
+            if (engine == null)
+            {
+                return new ActionAckResponse { Accepted = false, Message = LuminaLocalization.T("api.introNotReady", lang) };
+            }
+
+            var (ok, msg) = engine.ClearEpisodeMarkers(request?.EpisodeId ?? 0);
+            return new ActionAckResponse { Accepted = ok, Message = LuminaLocalization.ToLocaleText(msg, lang) };
+        }
+
+        public ActionAckResponse Post(RedetectEpisodeIntroMarkersRequest request)
+        {
+            EnsureAdminPermission();
+            var lang = LuminaLocalization.ResolveLanguage(Request);
+            var engine = Plugin.Instance?.IntroDetectionEngine;
+            if (engine == null)
+            {
+                return new ActionAckResponse { Accepted = false, Message = LuminaLocalization.T("api.introNotReady", lang) };
+            }
+
+            var (accepted, msg) = engine.StartRedetectEpisode(request?.EpisodeId ?? 0);
+            return new ActionAckResponse { Accepted = accepted, Message = LuminaLocalization.ToLocaleText(msg, lang) };
+        }
+
         public ActionAckResponse Post(TestSubtitleApiRequest request)
         {
             EnsureAdminPermission();
@@ -900,6 +1201,16 @@ namespace Lumina.Emby.Api
                 if (request.SubtitleTimeoutSeconds.HasValue) cfg.SubtitleTimeoutSeconds = request.SubtitleTimeoutSeconds.Value;
                 if (request.SubtitleTargetLanguage != null) cfg.SubtitleTargetLanguage = request.SubtitleTargetLanguage.Trim();
                 if (!string.IsNullOrWhiteSpace(request.SubtitleOutputMode) && Enum.TryParse<SubtitleOutputMode>(request.SubtitleOutputMode, true, out var mode)) cfg.SubtitleOutputMode = mode;
+                if (!string.IsNullOrWhiteSpace(request.SubtitleAssStylePreset) && Enum.TryParse<SubtitleAssStylePreset>(request.SubtitleAssStylePreset, true, out var stylePreset)) cfg.SubtitleAssStylePreset = stylePreset;
+                if (request.SubtitleAssPrimaryFont != null) cfg.SubtitleAssPrimaryFont = request.SubtitleAssPrimaryFont.Trim();
+                if (request.SubtitleAssPrimaryFontSize.HasValue) cfg.SubtitleAssPrimaryFontSize = request.SubtitleAssPrimaryFontSize.Value;
+                if (request.SubtitleAssPrimaryColor != null) cfg.SubtitleAssPrimaryColor = request.SubtitleAssPrimaryColor.Trim();
+                if (request.SubtitleAssSecondaryColor != null) cfg.SubtitleAssSecondaryColor = request.SubtitleAssSecondaryColor.Trim();
+                if (request.SubtitleAssOutlineColor != null) cfg.SubtitleAssOutlineColor = request.SubtitleAssOutlineColor.Trim();
+                if (request.SubtitleAssSecondaryScalePercent.HasValue) cfg.SubtitleAssSecondaryScalePercent = request.SubtitleAssSecondaryScalePercent.Value;
+                if (request.SubtitleAssOutlineWidth.HasValue) cfg.SubtitleAssOutlineWidth = request.SubtitleAssOutlineWidth.Value;
+                if (request.SubtitleConvertSrtToAssForStyle.HasValue) cfg.SubtitleConvertSrtToAssForStyle = request.SubtitleConvertSrtToAssForStyle.Value;
+                if (request.EnableAutoGlossaryExtraction.HasValue) cfg.EnableAutoGlossaryExtraction = request.EnableAutoGlossaryExtraction.Value;
                 if (request.SubtitleCustomPrompt != null) cfg.SubtitleCustomPrompt = request.SubtitleCustomPrompt;
                 if (request.EnableExaSearch.HasValue) cfg.EnableExaSearch = request.EnableExaSearch.Value;
                 if (request.ExaApiBaseUrl != null) cfg.ExaApiBaseUrl = request.ExaApiBaseUrl.Trim();

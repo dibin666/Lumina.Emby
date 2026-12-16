@@ -181,6 +181,19 @@ namespace Lumina.Emby.Common
             ["dash.fb.restartRequested"] = ("已请求重启 Emby 服务器，请稍候重新连接。", "已請求重啟 Emby 伺服器，請稍候重新連線。"),
             ["dash.fb.restartUnsupported"] = ("当前 Emby 运行环境不支持自动重启，请手动重启 Emby 服务以应用更新。", "目前 Emby 執行環境不支援自動重啟，請手動重啟 Emby 服務以套用更新。"),
 
+            // Dashboard API Usage Analytics
+            ["dash.usageCaption"] = ("API 用量与耗时统计", "API 用量與耗時統計"),
+            ["dash.usageRecentLabel"] = ("近 7 天统计", "近 7 天統計"),
+            ["dash.usageTotalLabel"] = ("累计统计与模型", "累計統計與模型"),
+            ["dash.usageEmpty"] = ("暂无翻译调用记录", "暫無翻譯呼叫記錄"),
+            ["dash.usageRecentLine"] = ("{0} 集（成功 {1} / 失败 {2}，失败率 {3:F1}%）· {4} Tokens · 平均 {5}/集", "{0} 集（成功 {1} / 失敗 {2}，失敗率 {3:F1}%）· {4} Tokens · 平均 {5}/集"),
+            ["dash.usageTotalLine"] = ("累计 {0} 集 · {1} 行 · {2} Tokens · 平均 {3}/集 · 失败率 {4:F1}%", "累計 {0} 集 · {1} 行 · {2} Tokens · 平均 {3}/集 · 失敗率 {4:F1}%"),
+            ["dash.usagePreviewSuffix"] = (" · 试翻 {0} 次", " · 試翻 {0} 次"),
+            ["dash.usageModelsSuffix"] = (" · 常用模型：{0}", " · 常用模型：{0}"),
+            ["dash.btn.resetUsage"] = ("清空用量统计", "清空用量統計"),
+            ["dash.btn.resetUsageConfirm"] = ("确认清空全部 AI 翻译 API 用量与耗时统计记录？", "確認清空全部 AI 翻譯 API 用量與耗時統計記錄？"),
+            ["dash.fb.usageCleared"] = ("API 用量统计已清空。", "API 用量統計已清空。"),
+
             // Subtitle Settings
             ["sub.title"] = ("字幕翻译", "字幕翻譯"),
             ["sub.desc"] = ("配置大模型接口与字幕翻译规则。", "設定大模型介面與字幕翻譯規則。"),
@@ -241,7 +254,32 @@ namespace Lumina.Emby.Common
             ["sub.overwrite"] = ("覆盖已有译文", "覆蓋已有譯文"),
             ["sub.overwrite.desc"] = ("关闭则跳过已翻译单集。", "關閉則略過已翻譯單集。"),
             ["sub.prompt"] = ("翻译提示词", "翻譯提示詞"),
-            ["sub.prompt.desc"] = ("支持 {{target_language}}、{{series_name}}、{{episode_title}}、{{exa_context}}。", "支援 {{target_language}}、{{series_name}}、{{episode_title}}、{{exa_context}}。"),
+            ["sub.prompt.desc"] = ("支持 {{target_language}}、{{series_name}}、{{episode_title}}、{{exa_context}}、{{glossary}}。", "支援 {{target_language}}、{{series_name}}、{{episode_title}}、{{exa_context}}、{{glossary}}。"),
+            ["sub.assStylePreset"] = ("双语 ASS 样式模板", "雙語 ASS 樣式範本"),
+            ["sub.assStylePreset.desc"] = ("为 ASS 字幕应用美观的双语配色与描边，自动保护特效与定位招牌字幕。", "為 ASS 字幕套用美觀的雙語配色與描邊，自動保護特效與定位招牌字幕。"),
+            ["sub.assPreset.keep"] = ("保持原样（仅副字幕缩放 82%）", "保持原樣（僅副字幕縮放 82%）"),
+            ["sub.assPreset.cinema"] = ("影院经典（亮白主字幕 + 淡灰小号原文）", "影院經典（亮白主字幕 + 淡灰小號原文）"),
+            ["sub.assPreset.amber"] = ("暖金主字幕（暖黄描边 + 淡白小号原文）", "暖金主字幕（暖黃描邊 + 淡白小號原文）"),
+            ["sub.assPreset.netflix"] = ("极简暗底（柔和阴影 + 半透明背景框）", "極簡暗底（柔和陰影 + 半透明背景框）"),
+            ["sub.assPreset.custom"] = ("自定义样式", "自訂樣式"),
+            ["sub.assConvertSrt"] = ("SRT/VTT 自动转 ASS 应用样式", "SRT/VTT 自動轉 ASS 套用樣式"),
+            ["sub.assConvertSrt.desc"] = ("选择样式模板时，将 SRT/VTT 输出为 1080p ASS 文件以呈现双语配色。", "選擇樣式範本時，將 SRT/VTT 輸出為 1080p ASS 檔案以呈現雙語配色。"),
+            ["sub.assFont"] = ("主字幕字体", "主字幕字型"),
+            ["sub.assFont.desc"] = ("如 Microsoft YaHei、Noto Sans CJK SC，留空沿用原字体。", "如 Microsoft YaHei、Noto Sans CJK SC，留空沿用原字型。"),
+            ["sub.assFontSize"] = ("主字幕字号", "主字幕字號"),
+            ["sub.assFontSize.desc"] = ("0 表示沿用原字号或自动适配（1080p 默认 64）。", "0 表示沿用原字號或自動適配（1080p 預設 64）。"),
+            ["sub.assPrimaryColor"] = ("主字幕颜色 (#RRGGBB)", "主字幕顏色 (#RRGGBB)"),
+            ["sub.assSecondaryColor"] = ("副字幕颜色 (#RRGGBB)", "副字幕顏色 (#RRGGBB)"),
+            ["sub.assOutlineColor"] = ("描边颜色 (#RRGGBB)", "描邊顏色 (#RRGGBB)"),
+            ["sub.assSecondaryScale"] = ("副字幕缩放 (%)", "副字幕縮放 (%)"),
+            ["sub.assOutlineWidth"] = ("描边宽度 (px)", "描邊寬度 (px)"),
+            ["sub.autoGlossary"] = ("自动提取剧集术语表", "自動提取劇集術語表"),
+            ["sub.autoGlossary.desc"] = ("翻译前几集后自动提取角色与专有名词译名，供后续集数复用保持一致。", "翻譯前幾集後自動提取角色與專有名詞譯名，供後續集數複用保持一致。"),
+            ["sub.usageSummary"] = ("API 用量统计", "API 用量統計"),
+            ["sub.btn.previewManual"] = ("试翻前 15 行预览", "試翻前 15 行預覽"),
+            ["sub.previewSummary"] = ("试翻预览结果", "試翻預覽結果"),
+            ["sub.previewList"] = ("预览对照（前 15 行）", "預覽對照（前 15 行）"),
+            ["sub.msg.previewSelectEp"] = ("请先选择具体单集后再试翻预览。", "請先選擇具體單集後再試翻預覽。"),
             ["sub.sec.auto"] = ("自动翻译", "自動翻譯"),
             ["sub.autoEnable"] = ("启用自动翻译", "啟用自動翻譯"),
             ["sub.autoEnable.desc"] = ("新剧集入库或计划任务时自动执行。", "新劇集入庫或排程工作時自動執行。"),
@@ -625,6 +663,8 @@ namespace Lumina.Emby.Common
         public static string DashSeriesList => LuminaLocalization.T("dash.seriesList");
         public static string DashUpdateNotice => LuminaLocalization.T("dash.updateNotice");
         public static string DashPluginVersion => LuminaLocalization.T("dash.pluginVersion");
+        public static string DashUsageRecent => LuminaLocalization.T("dash.usageRecentLabel");
+        public static string DashUsageTotal => LuminaLocalization.T("dash.usageTotalLabel");
 
         // Subtitle
         public static string SubEnable => LuminaLocalization.T("sub.enable");
@@ -662,6 +702,24 @@ namespace Lumina.Emby.Common
         public static string SubOverwriteDesc => LuminaLocalization.T("sub.overwrite.desc");
         public static string SubPrompt => LuminaLocalization.T("sub.prompt");
         public static string SubPromptDesc => LuminaLocalization.T("sub.prompt.desc");
+        public static string SubAssStylePreset => LuminaLocalization.T("sub.assStylePreset");
+        public static string SubAssStylePresetDesc => LuminaLocalization.T("sub.assStylePreset.desc");
+        public static string SubAssConvertSrt => LuminaLocalization.T("sub.assConvertSrt");
+        public static string SubAssConvertSrtDesc => LuminaLocalization.T("sub.assConvertSrt.desc");
+        public static string SubAssFont => LuminaLocalization.T("sub.assFont");
+        public static string SubAssFontDesc => LuminaLocalization.T("sub.assFont.desc");
+        public static string SubAssFontSize => LuminaLocalization.T("sub.assFontSize");
+        public static string SubAssFontSizeDesc => LuminaLocalization.T("sub.assFontSize.desc");
+        public static string SubAssPrimaryColor => LuminaLocalization.T("sub.assPrimaryColor");
+        public static string SubAssSecondaryColor => LuminaLocalization.T("sub.assSecondaryColor");
+        public static string SubAssOutlineColor => LuminaLocalization.T("sub.assOutlineColor");
+        public static string SubAssSecondaryScale => LuminaLocalization.T("sub.assSecondaryScale");
+        public static string SubAssOutlineWidth => LuminaLocalization.T("sub.assOutlineWidth");
+        public static string SubAutoGlossary => LuminaLocalization.T("sub.autoGlossary");
+        public static string SubAutoGlossaryDesc => LuminaLocalization.T("sub.autoGlossary.desc");
+        public static string SubUsageSummary => LuminaLocalization.T("sub.usageSummary");
+        public static string SubPreviewSummary => LuminaLocalization.T("sub.previewSummary");
+        public static string SubPreviewList => LuminaLocalization.T("sub.previewList");
         public static string SubAutoEnable => LuminaLocalization.T("sub.autoEnable");
         public static string SubAutoEnableDesc => LuminaLocalization.T("sub.autoEnable.desc");
         public static string SubAutoScope => LuminaLocalization.T("sub.autoScope");

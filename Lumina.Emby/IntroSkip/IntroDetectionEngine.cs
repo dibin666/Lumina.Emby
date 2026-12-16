@@ -16,6 +16,98 @@ using Lumina.Emby.Configuration;
 
 namespace Lumina.Emby.IntroSkip
 {
+    public sealed class EpisodeMarkerSnapshot
+    {
+        public long EpisodeId { get; set; }
+        public long SeriesId { get; set; }
+        public string SeriesName { get; set; } = string.Empty;
+        public string EpisodeLabel { get; set; } = string.Empty;
+        public double DurationSeconds { get; set; }
+        public double? IntroStartSec { get; set; }
+        public double? IntroEndSec { get; set; }
+        public double? CreditsStartSec { get; set; }
+        public bool IsAnalyzed { get; set; }
+        public string Source { get; set; } = string.Empty;
+        public bool ItemFound { get; set; }
+    }
+
+    public static class MarkerTimeHelper
+    {
+        /// <summary>
+        /// Parses flexible user time inputs: "mm:ss", "hh:mm:ss", "mm:ss.5", or raw seconds like "90" / "92.5".
+        /// Empty/whitespace yields null (clear marker).
+        /// </summary>
+        public static bool TryParseTimeInput(string raw, out double? seconds)
+        {
+            seconds = null;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return true;
+            }
+
+            var text = raw.Trim().Replace('：', ':');
+            if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var rawSec))
+            {
+                if (double.IsNaN(rawSec) || double.IsInfinity(rawSec) || rawSec < 0)
+                {
+                    return false;
+                }
+
+                seconds = Math.Round(rawSec, 2);
+                return true;
+            }
+
+            var parts = text.Split(':');
+            if (parts.Length == 2)
+            {
+                if (int.TryParse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var m) &&
+                    double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) &&
+                    m >= 0 && s >= 0 && s < 60)
+                {
+                    seconds = Math.Round(m * 60.0 + s, 2);
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (parts.Length == 3)
+            {
+                if (int.TryParse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var h) &&
+                    int.TryParse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var m) &&
+                    double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) &&
+                    h >= 0 && m >= 0 && m < 60 && s >= 0 && s < 60)
+                {
+                    seconds = Math.Round(h * 3600.0 + m * 60.0 + s, 2);
+                    return true;
+                }
+
+                return false;
+            }
+
+            return false;
+        }
+
+        public static string FormatSeconds(double? seconds)
+        {
+            if (!seconds.HasValue || seconds.Value < 0)
+            {
+                return string.Empty;
+            }
+
+            var rounded = Math.Round(seconds.Value, 1);
+            var whole = (long)Math.Floor(rounded);
+            var frac = Math.Round(rounded - whole, 1);
+            var ts = TimeSpan.FromSeconds(whole);
+            var baseStr = ts.TotalHours >= 1
+                ? $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+                : $"{ts.Minutes:D2}:{ts.Seconds:D2}";
+            return frac >= 0.1
+                ? $"{baseStr}.{(int)Math.Round(frac * 10)}"
+                : baseStr;
+        }
+    }
+
     public sealed class IntroDetectionEngine : IDisposable
     {
         private readonly ILibraryManager _libraryManager;
@@ -40,6 +132,7 @@ namespace Lumina.Emby.IntroSkip
         public DetectionProgressTracker ProgressTracker => _tracker;
         public IntroCacheRepository CacheRepository => _cacheRepository;
         public bool IsRunning => _tracker.GetSnapshot().IsRunning;
+        public event EventHandler MarkersUpdated;
 
         public IntroDetectionEngine(
             ILibraryManager libraryManager,
@@ -89,7 +182,304 @@ namespace Lumina.Emby.IntroSkip
             }
         }
 
-        public async Task RunAllAsync(IProgress<double> externalProgress, CancellationToken externalToken, HashSet<long> onlySeriesIds = null)
+        public EpisodeMarkerSnapshot GetEpisodeMarkerDetails(long episodeId)
+        {
+            var snap = new EpisodeMarkerSnapshot { EpisodeId = episodeId };
+            if (episodeId <= 0 || _libraryManager == null || _itemRepository == null)
+            {
+                return snap;
+            }
+
+            var item = _libraryManager.GetItemById(episodeId);
+            if (item == null)
+            {
+                return snap;
+            }
+
+            var ep = item as Episode;
+            snap.ItemFound = true;
+            snap.SeriesId = ep != null ? (ep.SeriesId > 0 ? ep.SeriesId : (ep.Series?.InternalId ?? 0)) : 0;
+            snap.SeriesName = ep?.SeriesName ?? ep?.Series?.Name ?? string.Empty;
+            snap.EpisodeLabel = ep != null
+                ? $"S{(ep.ParentIndexNumber ?? 1):D2}E{(ep.IndexNumber ?? 0):D2} {ep.Name}"
+                : (item.Name ?? $"#{episodeId}");
+            snap.DurationSeconds = item.RunTimeTicks.HasValue && item.RunTimeTicks.Value > 0
+                ? Math.Round(TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds, 2)
+                : 0;
+
+            var chapters = _itemRepository.GetChapters(item) ?? new List<ChapterInfo>();
+            var introStart = chapters.FirstOrDefault(c => c.MarkerType == MarkerType.IntroStart);
+            var introEnd = chapters.FirstOrDefault(c => c.MarkerType == MarkerType.IntroEnd);
+            var credits = chapters.FirstOrDefault(c => c.MarkerType == MarkerType.CreditsStart);
+
+            if (introStart != null && introEnd != null)
+            {
+                snap.IntroStartSec = Math.Round(TimeSpan.FromTicks(introStart.StartPositionTicks).TotalSeconds, 2);
+                snap.IntroEndSec = Math.Round(TimeSpan.FromTicks(introEnd.StartPositionTicks).TotalSeconds, 2);
+            }
+
+            if (credits != null)
+            {
+                snap.CreditsStartSec = Math.Round(TimeSpan.FromTicks(credits.StartPositionTicks).TotalSeconds, 2);
+            }
+
+            var (exists, source) = _cacheRepository != null
+                ? _cacheRepository.GetEpisodeAnalyzedInfo(episodeId)
+                : (false, string.Empty);
+            snap.IsAnalyzed = exists || snap.IntroStartSec.HasValue || snap.CreditsStartSec.HasValue;
+            snap.Source = !string.IsNullOrWhiteSpace(source)
+                ? source
+                : (snap.IntroStartSec.HasValue || snap.CreditsStartSec.HasValue ? "Existing" : string.Empty);
+
+            return snap;
+        }
+
+        public (bool Ok, string Message, EpisodeMarkerSnapshot Snapshot) SaveManualMarkers(
+            long episodeId,
+            double? introStartSec,
+            double? introEndSec,
+            double? creditsStartSec)
+        {
+            if (episodeId <= 0 || _libraryManager == null || _itemRepository == null)
+            {
+                return (false, "片头片尾服务未就绪或单集 ID 无效", null);
+            }
+
+            var item = _libraryManager.GetItemById(episodeId);
+            if (item == null)
+            {
+                return (false, $"未找到单集 (ID: {episodeId})", null);
+            }
+
+            var durationSec = item.RunTimeTicks.HasValue && item.RunTimeTicks.Value > 0
+                ? TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds
+                : 0;
+
+            if (introStartSec.HasValue != introEndSec.HasValue)
+            {
+                return (false, "片头开始与结束时间必须同时填写，或同时留空以清除片头", null);
+            }
+
+            if (introStartSec.HasValue && introEndSec.HasValue)
+            {
+                if (introStartSec.Value < 0 || introEndSec.Value <= introStartSec.Value + 1.0)
+                {
+                    return (false, "片头结束时间必须晚于片头开始时间至少 1 秒", null);
+                }
+
+                if (durationSec > 0 && introEndSec.Value > durationSec)
+                {
+                    return (false, $"片头结束时间不能超过视频总时长 ({MarkerTimeHelper.FormatSeconds(durationSec)})", null);
+                }
+            }
+
+            if (creditsStartSec.HasValue)
+            {
+                if (creditsStartSec.Value < 0)
+                {
+                    return (false, "片尾开始时间不能为负数", null);
+                }
+
+                if (durationSec > 0 && creditsStartSec.Value >= durationSec)
+                {
+                    return (false, $"片尾开始时间必须小于视频总时长 ({MarkerTimeHelper.FormatSeconds(durationSec)})", null);
+                }
+
+                if (introEndSec.HasValue && creditsStartSec.Value <= introEndSec.Value)
+                {
+                    return (false, "片尾开始时间必须晚于片头结束时间", null);
+                }
+            }
+
+            var existing = _itemRepository.GetChapters(item) ?? new List<ChapterInfo>();
+            var merged = existing
+                .Where(c => c.MarkerType != MarkerType.IntroStart &&
+                            c.MarkerType != MarkerType.IntroEnd &&
+                            c.MarkerType != MarkerType.CreditsStart)
+                .ToList();
+
+            if (introStartSec.HasValue && introEndSec.HasValue)
+            {
+                merged.Add(new ChapterInfo
+                {
+                    Name = "Intro",
+                    MarkerType = MarkerType.IntroStart,
+                    StartPositionTicks = TimeSpan.FromSeconds(introStartSec.Value).Ticks
+                });
+                merged.Add(new ChapterInfo
+                {
+                    Name = "Intro End",
+                    MarkerType = MarkerType.IntroEnd,
+                    StartPositionTicks = TimeSpan.FromSeconds(introEndSec.Value).Ticks
+                });
+            }
+
+            if (creditsStartSec.HasValue)
+            {
+                merged.Add(new ChapterInfo
+                {
+                    Name = "Credits",
+                    MarkerType = MarkerType.CreditsStart,
+                    StartPositionTicks = TimeSpan.FromSeconds(creditsStartSec.Value).Ticks
+                });
+            }
+
+            merged.Sort((a, b) => a.StartPositionTicks.CompareTo(b.StartPositionTicks));
+            for (var i = 0; i < merged.Count; i++)
+            {
+                merged[i].ChapterIndex = i;
+            }
+
+            _itemRepository.SaveChapters(item.InternalId, true, merged);
+
+            if (_cacheRepository != null)
+            {
+                var hasFile = !string.IsNullOrWhiteSpace(item.Path) && File.Exists(item.Path);
+                var fi = hasFile ? new FileInfo(item.Path) : null;
+                var mtime = fi != null ? fi.LastWriteTimeUtc.Ticks : item.DateModified.UtcTicks;
+                var size = fi != null ? fi.Length : 0L;
+                _cacheRepository.MarkEpisodeAnalyzed(
+                    item.InternalId,
+                    mtime,
+                    size,
+                    introStartSec.HasValue && introEndSec.HasValue,
+                    creditsStartSec.HasValue,
+                    "Manual");
+            }
+
+            var parts = new List<string>();
+            if (introStartSec.HasValue && introEndSec.HasValue)
+            {
+                parts.Add($"片头 {MarkerTimeHelper.FormatSeconds(introStartSec)}-{MarkerTimeHelper.FormatSeconds(introEndSec)}");
+            }
+
+            if (creditsStartSec.HasValue)
+            {
+                parts.Add($"片尾 {MarkerTimeHelper.FormatSeconds(creditsStartSec)}");
+            }
+
+            var summaryText = parts.Count > 0
+                ? $"[手动标注] {string.Join(" | ", parts)}"
+                : "[手动标注] 已清除片头与片尾标记";
+
+            var ep = item as Episode;
+            var seriesId = ep != null ? (ep.SeriesId > 0 ? ep.SeriesId : (ep.Series?.InternalId ?? 0)) : 0;
+            var seriesName = ep?.SeriesName ?? ep?.Series?.Name ?? item.Name ?? string.Empty;
+            var epLabel = ep != null ? $"S{(ep.ParentIndexNumber ?? 1):D2}E{(ep.IndexNumber ?? 0):D2} {ep.Name}" : item.Name ?? string.Empty;
+            var (_, libName) = ResolveLibrary(item, new Dictionary<string, string>());
+
+            _logRepo?.AddLog(LogCategory.IntroSkip, LogResult.Success, seriesName, summaryText, libName, seriesId, item.InternalId, epLabel);
+            RaiseMarkersUpdated();
+
+            var updated = GetEpisodeMarkerDetails(item.InternalId);
+            return (true, summaryText, updated);
+        }
+
+        public (bool Ok, string Message) ClearEpisodeMarkers(long episodeId)
+        {
+            if (episodeId <= 0 || _libraryManager == null || _itemRepository == null)
+            {
+                return (false, "片头片尾服务未就绪或单集 ID 无效");
+            }
+
+            var item = _libraryManager.GetItemById(episodeId);
+            if (item == null)
+            {
+                return (false, $"未找到单集 (ID: {episodeId})");
+            }
+
+            var existing = _itemRepository.GetChapters(item) ?? new List<ChapterInfo>();
+            var remaining = existing
+                .Where(c => c.MarkerType != MarkerType.IntroStart &&
+                            c.MarkerType != MarkerType.IntroEnd &&
+                            c.MarkerType != MarkerType.CreditsStart)
+                .OrderBy(c => c.StartPositionTicks)
+                .ToList();
+
+            for (var i = 0; i < remaining.Count; i++)
+            {
+                remaining[i].ChapterIndex = i;
+            }
+
+            _itemRepository.SaveChapters(item.InternalId, true, remaining);
+            _cacheRepository?.DeleteEpisodeRecord(item.InternalId, deleteFingerprints: true);
+
+            var ep = item as Episode;
+            var seriesId = ep != null ? (ep.SeriesId > 0 ? ep.SeriesId : (ep.Series?.InternalId ?? 0)) : 0;
+            var seriesName = ep?.SeriesName ?? ep?.Series?.Name ?? item.Name ?? string.Empty;
+            var epLabel = ep != null ? $"S{(ep.ParentIndexNumber ?? 1):D2}E{(ep.IndexNumber ?? 0):D2} {ep.Name}" : item.Name ?? string.Empty;
+            var (_, libName) = ResolveLibrary(item, new Dictionary<string, string>());
+
+            _logRepo?.AddLog(LogCategory.IntroSkip, LogResult.Success, seriesName, "[手动清除] 已清除本集片头片尾标记与指纹缓存", libName, seriesId, item.InternalId, epLabel);
+            RaiseMarkersUpdated();
+            return (true, "已清除本集片头片尾标记");
+        }
+
+        public (bool Accepted, string Message) StartRedetectEpisode(long episodeId)
+        {
+            if (episodeId <= 0 || _libraryManager == null)
+            {
+                return (false, "单集 ID 无效或服务未就绪");
+            }
+
+            if (IsRunning)
+            {
+                return (false, "当前已有片头片尾探测任务正在运行，请稍候完成后再重试");
+            }
+
+            var item = _libraryManager.GetItemById(episodeId);
+            if (item is not Episode ep)
+            {
+                return (false, $"未找到对应的剧集单集 (ID: {episodeId})");
+            }
+
+            var seriesId = ep.SeriesId > 0 ? ep.SeriesId : (ep.Series?.InternalId ?? 0);
+            if (seriesId <= 0)
+            {
+                return (false, "无法定位该单集所属剧集");
+            }
+
+            _cacheRepository?.DeleteEpisodeRecord(episodeId, deleteFingerprints: true);
+            _ = Task.Run(() => RedetectEpisodeAsync(episodeId, CancellationToken.None));
+            return (true, $"已开始后台重新探测 S{(ep.ParentIndexNumber ?? 1):D2}E{(ep.IndexNumber ?? 0):D2} 的片头片尾");
+        }
+
+        public async Task RedetectEpisodeAsync(long episodeId, CancellationToken ct)
+        {
+            var item = _libraryManager?.GetItemById(episodeId);
+            if (item is not Episode ep)
+            {
+                return;
+            }
+
+            var seriesId = ep.SeriesId > 0 ? ep.SeriesId : (ep.Series?.InternalId ?? 0);
+            if (seriesId <= 0)
+            {
+                return;
+            }
+
+            _cacheRepository?.DeleteEpisodeRecord(episodeId, deleteFingerprints: true);
+            await RunAllAsync(null, ct, new HashSet<long> { seriesId }, forceRedetectEpisodeId: episodeId).ConfigureAwait(false);
+            RaiseMarkersUpdated();
+        }
+
+        private void RaiseMarkersUpdated()
+        {
+            try
+            {
+                MarkersUpdated?.Invoke(this, EventArgs.Empty);
+            }
+            catch
+            {
+                // ignore UI callback errors
+            }
+        }
+
+        public async Task RunAllAsync(
+            IProgress<double> externalProgress,
+            CancellationToken externalToken,
+            HashSet<long> onlySeriesIds = null,
+            long? forceRedetectEpisodeId = null)
         {
             if (_disposed)
             {
@@ -140,11 +530,17 @@ namespace Lumina.Emby.IntroSkip
                 foreach (var group in groups)
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (forceRedetectEpisodeId.HasValue &&
+                        !group.Episodes.Any(e => e.InternalId == forceRedetectEpisodeId.Value))
+                    {
+                        continue;
+                    }
+
                     await AnalyzeSeasonAsync(group, cfg, workerSem, () =>
                     {
                         var done = Interlocked.Increment(ref doneCounter);
                         externalProgress?.Report(Math.Min(100.0, done * 100.0 / totalEpisodes));
-                    }, ct).ConfigureAwait(false);
+                    }, ct, forceRedetectEpisodeId).ConfigureAwait(false);
                 }
 
                 externalProgress?.Report(100);
@@ -289,7 +685,8 @@ namespace Lumina.Emby.IntroSkip
             PluginConfiguration cfg,
             SemaphoreSlim workerSem,
             Action onEpisodeCompleted,
-            CancellationToken ct)
+            CancellationToken ct,
+            long? forceRedetectEpisodeId = null)
         {
             var episodes = group.Episodes;
             var n = episodes.Count;
@@ -326,8 +723,19 @@ namespace Lumina.Emby.IntroSkip
                 var size = fi.Exists ? fi.Length : 0L;
                 var alreadyAnalyzed = !cfg.OverwriteExistingMarkers && _cacheRepository.IsEpisodeAnalyzed(ep.InternalId, mtime, size);
 
-                var wantIntro = cfg.DetectIntro && (cfg.OverwriteExistingMarkers || (!hasExistingIntro && !alreadyAnalyzed));
-                var wantOutro = cfg.DetectOutro && (cfg.OverwriteExistingMarkers || (!hasExistingOutro && !alreadyAnalyzed));
+                bool wantIntro;
+                bool wantOutro;
+                if (forceRedetectEpisodeId.HasValue)
+                {
+                    var isTarget = ep.InternalId == forceRedetectEpisodeId.Value;
+                    wantIntro = isTarget && cfg.DetectIntro;
+                    wantOutro = isTarget && cfg.DetectOutro;
+                }
+                else
+                {
+                    wantIntro = cfg.DetectIntro && (cfg.OverwriteExistingMarkers || (!hasExistingIntro && !alreadyAnalyzed));
+                    wantOutro = cfg.DetectOutro && (cfg.OverwriteExistingMarkers || (!hasExistingOutro && !alreadyAnalyzed));
+                }
 
                 needExtractIntro[i] = wantIntro;
                 needExtractOutro[i] = wantOutro;

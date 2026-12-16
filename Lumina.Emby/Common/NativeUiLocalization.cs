@@ -32,6 +32,10 @@ namespace Lumina.Emby.Common
             ["seriesDlg.btn.prevPage"] = ("上一页", "上一頁"),
             ["seriesDlg.btn.nextPage"] = ("下一页", "下一頁"),
             ["seriesDlg.btn.translateEpisode"] = ("翻译字幕", "翻譯字幕"),
+            ["seriesDlg.btn.editMarkers"] = ("片头片尾", "片頭片尾"),
+            ["seriesDlg.btn.glossary"] = ("术语表", "術語表"),
+            ["seriesDlg.btn.glossaryCount"] = ("术语表 ({0})", "術語表 ({0})"),
+            ["seriesDlg.glossarySummary"] = ("术语 {0} 条", "術語 {0} 條"),
             ["seriesDlg.epSubStats"] = ("外挂 {0} / 内嵌 {1} · 已译 {2}", "外掛 {0} / 內嵌 {1} · 已譯 {2}"),
             ["seriesDlg.epNoSubs"] = ("无可用文本字幕", "無可用文字字幕"),
             ["seriesDlg.epTranslating"] = ("翻译中 {0}% · {1}", "翻譯中 {0}% · {1}"),
@@ -81,6 +85,48 @@ namespace Lumina.Emby.Common
             ["epDlg.err.invalidTrack"] = ("所选字幕轨道已不可用，请重新选择。", "所選字幕軌道已不可用，請重新選擇。"),
             ["epDlg.err.submitFailed"] = ("提交翻译任务失败：{0}", "提交翻譯工作失敗：{0}"),
             ["epDlg.submitted"] = ("已提交后台字幕翻译：{0}", "已提交背景字幕翻譯：{0}"),
+            ["epDlg.btn.preview"] = ("试翻前 15 行预览", "試翻前 15 行預覽"),
+            ["epDlg.previewSummaryLabel"] = ("试翻预览", "試翻預覽"),
+            ["epDlg.previewListLabel"] = ("译前预览对照", "譯前預覽對照"),
+            ["epDlg.previewMeta"] = ("{0} · 预览 {1}/{2} 行 · 输出 {3} · 术语 {4} 条 · {5} Tokens · {6:F1}s", "{0} · 預覽 {1}/{2} 行 · 輸出 {3} · 術語 {4} 條 · {5} Tokens · {6:F1}s"),
+
+            // Series Glossary Dialog
+            ["glossaryDlg.title"] = ("剧集专属术语表", "劇集專屬術語表"),
+            ["glossaryDlg.desc"] = ("维护本剧的角色人名、地名与专有名词译法，翻译全剧所有单集时会自动注入模型提示词，保持前后一致。", "維護本劇的角色人名、地名與專有名詞譯法，翻譯全劇所有單集時會自動注入模型提示詞，保持前後一致。"),
+            ["glossaryDlg.okCaption"] = ("保存术语表", "儲存術語表"),
+            ["glossaryDlg.summaryLabel"] = ("术语概览", "術語概覽"),
+            ["glossaryDlg.summaryText"] = ("当前已配置 {0} 条术语（自动提取 {1} 条）· 支持「原文 = 译文」或「原文 = 译文 # 备注」格式", "目前已設定 {0} 條術語（自動提取 {1} 條）· 支援「原文 = 譯文」或「原文 = 譯文 # 備註」格式"),
+            ["glossaryDlg.feedbackLabel"] = ("操作结果", "操作結果"),
+            ["glossaryDlg.textLabel"] = ("术语对照列表（每行一条）", "術語對照清單（每行一條）"),
+            ["glossaryDlg.textDesc"] = ("示例：Frieren = 芙莉莲 # 主角；也支持 =>、-> 或冒号分隔，# 后可加备注，// 开头为注释。", "範例：Frieren = 芙莉蓮 # 主角；也支援 =>、-> 或冒號分隔，# 後可加備註，// 開頭為註解。"),
+            ["glossaryDlg.btn.extract"] = ("AI 从首集提取术语", "AI 從首集提取術語"),
+            ["glossaryDlg.btn.clear"] = ("清空术语表", "清空術語表"),
+            ["glossaryDlg.btn.clearConfirm"] = ("确认清空本剧全部术语对照表？", "確認清空本劇全部術語對照表？"),
+            ["glossaryDlg.saved"] = ("已保存「{0}」术语表（共 {1} 条）。", "已儲存「{0}」術語表（共 {1} 條）。"),
+            ["glossaryDlg.cleared"] = ("已清空术语表，点击「保存术语表」生效，或直接取消恢复。", "已清空術語表，點擊「儲存術語表」生效，或直接取消還原。"),
+
+            // Episode Intro/Outro Marker Editor Dialog
+            ["markerDlg.title"] = ("片头片尾手动标注", "片頭片尾手動標註"),
+            ["markerDlg.desc"] = ("手动微调本集的片头开始/结束与片尾开始时间点，或重新探测 / 清除现有标记。", "手動微調本集的片頭開始/結束與片尾開始時間點，或重新偵測 / 清除現有標記。"),
+            ["markerDlg.okCaption"] = ("保存标记", "儲存標記"),
+            ["markerDlg.summaryLabel"] = ("当前标记状态", "目前標記狀態"),
+            ["markerDlg.summaryDuration"] = ("视频时长 {0} · 来源：{1}", "影片時長 {0} · 來源：{1}"),
+            ["markerDlg.sourceNone"] = ("未标记", "未標記"),
+            ["markerDlg.sourceManual"] = ("手动标注", "手動標註"),
+            ["markerDlg.feedbackLabel"] = ("操作结果", "操作結果"),
+            ["markerDlg.introStart"] = ("片头开始时间", "片頭開始時間"),
+            ["markerDlg.introStart.desc"] = ("格式 mm:ss、hh:mm:ss 或秒数（如 00:00 或 12.5）；留空表示无片头。", "格式 mm:ss、hh:mm:ss 或秒數（如 00:00 或 12.5）；留空表示無片頭。"),
+            ["markerDlg.introEnd"] = ("片头结束时间", "片頭結束時間"),
+            ["markerDlg.introEnd.desc"] = ("如 01:30 或 90；与片头开始同时填写或同时留空。", "如 01:30 或 90；與片頭開始同時填寫或同時留空。"),
+            ["markerDlg.outroStart"] = ("片尾开始时间", "片尾開始時間"),
+            ["markerDlg.outroStart.desc"] = ("如 22:40 或 1360；留空表示无片尾标记。", "如 22:40 或 1360；留空表示無片尾標記。"),
+            ["markerDlg.btn.redetect"] = ("重新探测本集", "重新偵測本集"),
+            ["markerDlg.btn.clear"] = ("清除本集标记", "清除本集標記"),
+            ["markerDlg.btn.clearConfirm"] = ("确认清除本集的片头与片尾时间标记？", "確認清除本集的片頭與片尾時間標記？"),
+            ["markerDlg.err.invalidIntroStart"] = ("片头开始时间格式无效，请使用 mm:ss、hh:mm:ss 或非负秒数。", "片頭開始時間格式無效，請使用 mm:ss、hh:mm:ss 或非負秒數。"),
+            ["markerDlg.err.invalidIntroEnd"] = ("片头结束时间格式无效，请使用 mm:ss、hh:mm:ss 或非负秒数。", "片頭結束時間格式無效，請使用 mm:ss、hh:mm:ss 或非負秒數。"),
+            ["markerDlg.err.invalidOutroStart"] = ("片尾开始时间格式无效，请使用 mm:ss、hh:mm:ss 或非负秒数。", "片尾開始時間格式無效，請使用 mm:ss、hh:mm:ss 或非負秒數。"),
+            ["markerDlg.saved"] = ("已更新「{0}」片头片尾标记：{1}", "已更新「{0}」片頭片尾標記：{1}"),
 
             // User Subtitle Page (Non-Admin User Menu)
             ["userSub.menuTitle"] = ("字幕翻译助手", "字幕翻譯助手"),
@@ -203,6 +249,24 @@ namespace Lumina.Emby.Common
         public static string EpUseExaDesc => NativeUiLocalization.T("epDlg.useExa.desc");
         public static string EpOverwrite => NativeUiLocalization.T("epDlg.overwrite");
         public static string EpOverwriteDesc => NativeUiLocalization.T("epDlg.overwrite.desc");
+        public static string EpPreviewSummaryLabel => NativeUiLocalization.T("epDlg.previewSummaryLabel");
+        public static string EpPreviewListLabel => NativeUiLocalization.T("epDlg.previewListLabel");
+
+        // Series Glossary Dialog
+        public static string GlossarySummaryLabel => NativeUiLocalization.T("glossaryDlg.summaryLabel");
+        public static string GlossaryFeedbackLabel => NativeUiLocalization.T("glossaryDlg.feedbackLabel");
+        public static string GlossaryTextLabel => NativeUiLocalization.T("glossaryDlg.textLabel");
+        public static string GlossaryTextDesc => NativeUiLocalization.T("glossaryDlg.textDesc");
+
+        // Episode Marker Edit Dialog
+        public static string MarkerSummaryLabel => NativeUiLocalization.T("markerDlg.summaryLabel");
+        public static string MarkerFeedbackLabel => NativeUiLocalization.T("markerDlg.feedbackLabel");
+        public static string MarkerIntroStart => NativeUiLocalization.T("markerDlg.introStart");
+        public static string MarkerIntroStartDesc => NativeUiLocalization.T("markerDlg.introStart.desc");
+        public static string MarkerIntroEnd => NativeUiLocalization.T("markerDlg.introEnd");
+        public static string MarkerIntroEndDesc => NativeUiLocalization.T("markerDlg.introEnd.desc");
+        public static string MarkerOutroStart => NativeUiLocalization.T("markerDlg.outroStart");
+        public static string MarkerOutroStartDesc => NativeUiLocalization.T("markerDlg.outroStart.desc");
 
         // User Subtitle Page
         public static string UserSubStatusLabel => NativeUiLocalization.T("userSub.statusLabel");

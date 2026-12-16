@@ -3,6 +3,7 @@ using System.ComponentModel;
 using Emby.Web.GenericEdit;
 using Emby.Web.GenericEdit.Common;
 using Emby.Web.GenericEdit.Elements;
+using Emby.Web.GenericEdit.Elements.List;
 using MediaBrowser.Model.Attributes;
 using MediaBrowser.Model.LocalizationAttributes;
 using Lumina.Emby.Common;
@@ -32,6 +33,12 @@ namespace Lumina.Emby.Configuration
 
         [Browsable(false)]
         public bool HasTranslatableTracks { get; set; }
+
+        [Browsable(false)]
+        public bool HasPreviewResult { get; set; }
+
+        [Browsable(false)]
+        public bool HasPreviewLines { get; set; }
 
         [DisplayNameL(nameof(NativeUiStrings.EpItemSummaryLabel), typeof(NativeUiStrings))]
         public StatusItem ItemSummaryStatus { get; set; } = new(
@@ -98,6 +105,25 @@ namespace Lumina.Emby.Configuration
         [DescriptionL(nameof(NativeUiStrings.EpOverwriteDesc), typeof(NativeUiStrings))]
         [EnabledCondition(nameof(HasTranslatableTracks), SimpleCondition.IsTrue)]
         public bool OverwriteExisting { get; set; }
+
+        [EnabledCondition(nameof(HasTranslatableTracks), SimpleCondition.IsTrue)]
+        public ButtonItem PreviewTranslateButton { get; set; } = new(NativeUiLocalization.T("epDlg.btn.preview"))
+        {
+            Icon = IconNames.visibility,
+            CommandId = "PreviewEpisodeSubtitle",
+            IsEnabled = true
+        };
+
+        [DisplayNameL(nameof(NativeUiStrings.EpPreviewSummaryLabel), typeof(NativeUiStrings))]
+        [VisibleCondition(nameof(HasPreviewResult), SimpleCondition.IsTrue)]
+        public StatusItem PreviewSummaryStatus { get; set; } = new(
+            NativeUiLocalization.T("epDlg.previewSummaryLabel"),
+            string.Empty,
+            ItemStatus.None);
+
+        [DisplayNameL(nameof(NativeUiStrings.EpPreviewListLabel), typeof(NativeUiStrings))]
+        [VisibleCondition(nameof(HasPreviewLines), SimpleCondition.IsTrue)]
+        public GenericItemList PreviewLinesList { get; set; } = new();
 
         public static List<EditorSelectOption> BuildTargetLanguageOptions(string extraCurrentValue = null)
         {

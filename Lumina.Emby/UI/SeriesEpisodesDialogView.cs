@@ -181,6 +181,46 @@ namespace Lumina.Emby.UI
                 return Task.FromResult<IPluginUIView>(childDialog);
             }
 
+            if (commandId.StartsWith("OpenEpisodeMarkers", StringComparison.Ordinal))
+            {
+                if (!CanRunAdminAction())
+                {
+                    throw new EmbyUserException(NativeUiLocalization.T("seriesDlg.adminOnly", lang), null);
+                }
+
+                var epId = ParseTrailingId(commandId, data, itemId);
+                if (epId <= 0)
+                {
+                    return Task.FromResult<IPluginUIView>(null);
+                }
+
+                if (!CanAccessItem(epId))
+                {
+                    throw new EmbyUserException(NativeUiLocalization.T("seriesDlg.folderDenied", lang), null);
+                }
+
+                var markerDialog = new EpisodeIntroEditDialogView(_plugin, epId, User);
+                Interlocked.Exchange(ref _awaitingChildDialog, 1);
+                return Task.FromResult<IPluginUIView>(markerDialog);
+            }
+
+            if (commandId.StartsWith("OpenSeriesGlossary", StringComparison.Ordinal))
+            {
+                if (!CanRunAdminAction())
+                {
+                    throw new EmbyUserException(NativeUiLocalization.T("seriesDlg.adminOnly", lang), null);
+                }
+
+                if (!CanAccessCurrentSeries())
+                {
+                    throw new EmbyUserException(NativeUiLocalization.T("seriesDlg.folderDenied", lang), null);
+                }
+
+                var glossaryDialog = new SeriesGlossaryDialogView(_plugin, _seriesId, _seriesName, User);
+                Interlocked.Exchange(ref _awaitingChildDialog, 1);
+                return Task.FromResult<IPluginUIView>(glossaryDialog);
+            }
+
             switch (commandId)
             {
                 case "TranslateSeriesFromDialog":
@@ -312,6 +352,56 @@ namespace Lumina.Emby.UI
                                 LastFeedbackLevel = _feedbackLevel;
                                 shouldRefresh = true;
                             }
+                        }
+                    }
+                }
+                else if (dialogView is SeriesGlossaryDialogView glossaryDlg)
+                {
+                    if (completedOk || glossaryDlg.HasMutated)
+                    {
+                        lock (_uiLock)
+                        {
+                            if (glossaryDlg.HasMutated)
+                            {
+                                HasMutated = true;
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(glossaryDlg.LastFeedbackMessage))
+                            {
+                                _feedbackMessage = glossaryDlg.LastFeedbackMessage;
+                                _feedbackLevel = glossaryDlg.LastFeedbackLevel != ItemStatus.None
+                                    ? glossaryDlg.LastFeedbackLevel
+                                    : ItemStatus.Succeeded;
+                                LastFeedbackMessage = _feedbackMessage;
+                                LastFeedbackLevel = _feedbackLevel;
+                            }
+
+                            shouldRefresh = true;
+                        }
+                    }
+                }
+                else if (dialogView is EpisodeIntroEditDialogView markerDlg)
+                {
+                    if (completedOk || markerDlg.HasMutated)
+                    {
+                        lock (_uiLock)
+                        {
+                            if (markerDlg.HasMutated)
+                            {
+                                HasMutated = true;
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(markerDlg.LastFeedbackMessage))
+                            {
+                                _feedbackMessage = markerDlg.LastFeedbackMessage;
+                                _feedbackLevel = markerDlg.LastFeedbackLevel != ItemStatus.None
+                                    ? markerDlg.LastFeedbackLevel
+                                    : ItemStatus.Succeeded;
+                                LastFeedbackMessage = _feedbackMessage;
+                                LastFeedbackLevel = _feedbackLevel;
+                            }
+
+                            shouldRefresh = true;
                         }
                     }
                 }
@@ -516,6 +606,12 @@ namespace Lumina.Emby.UI
                 opts.ToggleAutoButton.IsVisible = _allowAdminActions;
                 opts.ToggleAutoButton.IsEnabled = _allowAdminActions && _plugin?.SubtitleTranslationService != null;
 
+                opts.GlossaryButton.Caption = details.GlossaryCount > 0
+                    ? NativeUiLocalization.Format(lang, "seriesDlg.btn.glossaryCount", details.GlossaryCount)
+                    : NativeUiLocalization.T("seriesDlg.btn.glossary", lang);
+                opts.GlossaryButton.IsVisible = _allowAdminActions;
+                opts.GlossaryButton.IsEnabled = _allowAdminActions && _plugin?.GlossaryRepository != null;
+
                 opts.RefreshButton.Caption = NativeUiLocalization.T("seriesDlg.btn.refresh", lang);
 
                 var totalEpisodes = details.Episodes.Count;
@@ -549,6 +645,7 @@ namespace Lumina.Emby.UI
                 }
 
                 var translateBtnCaption = NativeUiLocalization.T("seriesDlg.btn.translateEpisode", lang);
+                var editMarkersBtnCaption = NativeUiLocalization.T("seriesDlg.btn.editMarkers", lang);
                 var pageEpisodes = details.Episodes.Skip((_currentPage - 1) * PageSize).Take(PageSize);
                 foreach (var ep in pageEpisodes)
                 {
@@ -628,7 +725,16 @@ namespace Lumina.Emby.UI
                             ItemData = ep.EpisodeId.ToString(),
                             Icon = IconNames.translate,
                             IsEnabled = ep.HasTranslatableSubtitles
-                        }
+                        },
+                        Button2 = _allowAdminActions
+                            ? new ButtonItem(editMarkersBtnCaption)
+                            {
+                                CommandId = $"OpenEpisodeMarkers:{ep.EpisodeId}",
+                                ItemData = ep.EpisodeId.ToString(),
+                                Icon = IconNames.schedule,
+                                IsEnabled = _plugin?.IntroDetectionEngine != null
+                            }
+                            : null
                     };
 
                     opts.EpisodesList.Add(row);

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using Emby.Web.GenericEdit;
 using Emby.Web.GenericEdit.Common;
 using Emby.Web.GenericEdit.Elements;
+using Emby.Web.GenericEdit.Elements.List;
 using MediaBrowser.Model.Attributes;
 using MediaBrowser.Model.LocalizationAttributes;
 using Lumina.Emby.Common;
@@ -113,6 +114,9 @@ namespace Lumina.Emby.Configuration
         [VisibleCondition(nameof(ShowTestApiResult), SimpleCondition.IsTrue)]
         public StatusItem TestApiResultStatus { get; set; } = new(LuminaLocalization.T("sub.testApiResult"), string.Empty, ItemStatus.None);
 
+        [DisplayNameL(nameof(LuminaStrings.SubUsageSummary), typeof(LuminaStrings))]
+        public StatusItem ApiUsageSummaryStatus { get; set; } = new(LuminaLocalization.T("sub.usageSummary"), LuminaLocalization.T("dash.usageEmpty"), ItemStatus.None);
+
         public SpacerItem SpacerExa { get; set; } = new(SpacerSize.Small);
 
         public CaptionItem ExaSectionCaption { get; set; } = new(LuminaLocalization.T("sub.sec.exa"))
@@ -211,6 +215,83 @@ namespace Lumina.Emby.Configuration
         [DescriptionL(nameof(LuminaStrings.SubOverwriteDesc), typeof(LuminaStrings))]
         [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
         public bool OverwriteExistingTranslatedSubtitles { get; set; } = false;
+
+        [DisplayNameL(nameof(LuminaStrings.SubAutoGlossary), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SubAutoGlossaryDesc), typeof(LuminaStrings))]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public bool EnableAutoGlossaryExtraction { get; set; } = true;
+
+        [Browsable(false)]
+        public bool IsStyledAssPreset { get; set; }
+
+        [Browsable(false)]
+        public bool IsCustomAssStyle { get; set; }
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssStylePreset), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SubAssStylePresetDesc), typeof(LuminaStrings))]
+        [SelectItemsSource(nameof(AssStylePresetList))]
+        [AutoPostBack("ChangeAssStylePreset", nameof(SubtitleAssStylePreset))]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public string SubtitleAssStylePreset { get; set; } = Configuration.SubtitleAssStylePreset.KeepOriginal.ToString();
+
+        [Browsable(false)]
+        public List<EditorSelectOption> AssStylePresetList { get; } = new()
+        {
+            new EditorSelectOption { Value = Configuration.SubtitleAssStylePreset.KeepOriginal.ToString(), Name = LuminaLocalization.T("sub.assPreset.keep"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.SubtitleAssStylePreset.CinemaYellowWhite.ToString(), Name = LuminaLocalization.T("sub.assPreset.cinema"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.SubtitleAssStylePreset.AmberGoldSub.ToString(), Name = LuminaLocalization.T("sub.assPreset.amber"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.SubtitleAssStylePreset.NetflixClean.ToString(), Name = LuminaLocalization.T("sub.assPreset.netflix"), IsEnabled = true },
+            new EditorSelectOption { Value = Configuration.SubtitleAssStylePreset.Custom.ToString(), Name = LuminaLocalization.T("sub.assPreset.custom"), IsEnabled = true }
+        };
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssConvertSrt), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SubAssConvertSrtDesc), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(IsStyledAssPreset), SimpleCondition.IsTrue)]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public bool SubtitleConvertSrtToAssForStyle { get; set; } = false;
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssFont), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SubAssFontDesc), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(IsCustomAssStyle), SimpleCondition.IsTrue)]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public string SubtitleAssPrimaryFont { get; set; } = string.Empty;
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssFontSize), typeof(LuminaStrings))]
+        [DescriptionL(nameof(LuminaStrings.SubAssFontSizeDesc), typeof(LuminaStrings))]
+        [MinValue(0)]
+        [MaxValue(120)]
+        [VisibleCondition(nameof(IsCustomAssStyle), SimpleCondition.IsTrue)]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public int SubtitleAssPrimaryFontSize { get; set; } = 0;
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssPrimaryColor), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(IsCustomAssStyle), SimpleCondition.IsTrue)]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public string SubtitleAssPrimaryColor { get; set; } = "#FFFFFF";
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssSecondaryColor), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(IsCustomAssStyle), SimpleCondition.IsTrue)]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public string SubtitleAssSecondaryColor { get; set; } = "#D0D0D0";
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssOutlineColor), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(IsCustomAssStyle), SimpleCondition.IsTrue)]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public string SubtitleAssOutlineColor { get; set; } = "#000000";
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssSecondaryScale), typeof(LuminaStrings))]
+        [MinValue(50)]
+        [MaxValue(100)]
+        [VisibleCondition(nameof(IsCustomAssStyle), SimpleCondition.IsTrue)]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public int SubtitleAssSecondaryScalePercent { get; set; } = 78;
+
+        [DisplayNameL(nameof(LuminaStrings.SubAssOutlineWidth), typeof(LuminaStrings))]
+        [MinValue(0)]
+        [MaxValue(6)]
+        [VisibleCondition(nameof(IsCustomAssStyle), SimpleCondition.IsTrue)]
+        [EnabledCondition(nameof(EnableSubtitleTranslation), SimpleCondition.IsTrue)]
+        public double SubtitleAssOutlineWidth { get; set; } = 2.0;
 
         [DisplayNameL(nameof(LuminaStrings.SubPrompt), typeof(LuminaStrings))]
         [DescriptionL(nameof(LuminaStrings.SubPromptDesc), typeof(LuminaStrings))]
@@ -335,11 +416,31 @@ namespace Lumina.Emby.Configuration
         [Browsable(false)]
         public List<EditorSelectOption> ManualSubtitleTrackList { get; set; } = new();
 
+        [Browsable(false)]
+        public bool HasManualPreview { get; set; }
+
+        [Browsable(false)]
+        public bool HasManualPreviewLines { get; set; }
+
+        public ButtonItem PreviewManualButton { get; set; } = new(LuminaLocalization.T("sub.btn.previewManual"))
+        {
+            Icon = IconNames.visibility,
+            CommandId = "PreviewManualSubtitle"
+        };
+
         public ButtonItem TranslateSelectedButton { get; set; } = new(LuminaLocalization.T("sub.btn.manualStart"))
         {
             Icon = IconNames.translate,
             CommandId = "ManualTranslateSubtitle"
         };
+
+        [DisplayNameL(nameof(LuminaStrings.SubPreviewSummary), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(HasManualPreview), SimpleCondition.IsTrue)]
+        public StatusItem ManualPreviewStatus { get; set; } = new(LuminaLocalization.T("sub.previewSummary"), string.Empty, ItemStatus.None);
+
+        [DisplayNameL(nameof(LuminaStrings.SubPreviewList), typeof(LuminaStrings))]
+        [VisibleCondition(nameof(HasManualPreviewLines), SimpleCondition.IsTrue)]
+        public GenericItemList ManualPreviewList { get; set; } = new();
 
         [DisplayNameL(nameof(LuminaStrings.SubStatus), typeof(LuminaStrings))]
         public StatusItem SubtitleStatus { get; set; } = new(LuminaLocalization.T("dash.subtitleStatus"), LuminaLocalization.T("dash.ready"), ItemStatus.None);

@@ -53,13 +53,18 @@ namespace Lumina.Emby.Subtitle
         private readonly ILogger _logger;
         private volatile bool _disposed;
 
-        public LlmTranslationClient(ILogger logger)
+        public LlmTranslationClient(ILogger logger, HttpMessageHandler httpHandler = null)
         {
             _logger = logger;
-            _httpClient = new HttpClient
-            {
-                Timeout = Timeout.InfiniteTimeSpan
-            };
+            _httpClient = httpHandler != null
+                ? new HttpClient(httpHandler, disposeHandler: false)
+                {
+                    Timeout = Timeout.InfiniteTimeSpan
+                }
+                : new HttpClient
+                {
+                    Timeout = Timeout.InfiniteTimeSpan
+                };
         }
 
         public async Task<Dictionary<int, string>> TranslateBatchAsync(
@@ -73,6 +78,32 @@ namespace Lumina.Emby.Subtitle
             string exaContext,
             CancellationToken ct)
         {
+            var detailed = await TranslateBatchDetailedAsync(
+                cfg,
+                batch,
+                prevContext,
+                nextContext,
+                targetLanguage,
+                seriesName,
+                episodeTitle,
+                exaContext,
+                glossaryContext: null,
+                ct).ConfigureAwait(false);
+            return detailed.Translations;
+        }
+
+        public async Task<LlmBatchTranslationResult> TranslateBatchDetailedAsync(
+            PluginConfiguration cfg,
+            IReadOnlyList<SubtitleTranslationItem> batch,
+            IReadOnlyList<string> prevContext,
+            IReadOnlyList<string> nextContext,
+            string targetLanguage,
+            string seriesName,
+            string episodeTitle,
+            string exaContext,
+            string glossaryContext,
+            CancellationToken ct)
+        {
             if (cfg == null)
             {
                 throw new ArgumentNullException(nameof(cfg));
@@ -80,7 +111,7 @@ namespace Lumina.Emby.Subtitle
 
             if (batch == null || batch.Count == 0)
             {
-                return new Dictionary<int, string>();
+                return new LlmBatchTranslationResult();
             }
 
             var effectiveLang = string.IsNullOrWhiteSpace(targetLanguage)
@@ -88,10 +119,14 @@ namespace Lumina.Emby.Subtitle
                 : targetLanguage;
 
             var langDisplay = SubtitleFormatHelper.GetTargetLanguageDisplayName(effectiveLang);
-            var systemPrompt = RenderSystemPrompt(cfg, langDisplay, seriesName, episodeTitle, exaContext);
+            var systemPrompt = RenderSystemPrompt(cfg, langDisplay, seriesName, episodeTitle, exaContext, glossaryContext);
             var userPrompt = BuildBatchUserPrompt(batch, prevContext, nextContext, langDisplay, seriesName, episodeTitle);
 
-            var rawResponse = await SendWithRetryAsync(cfg, systemPrompt, userPrompt, ct).ConfigureAwait(false);
+            var sw = Stopwatch.StartNew();
+            var (rawResponse, usage) = await SendWithRetryDetailedAsync(cfg, systemPrompt, userPrompt, ct).ConfigureAwait(false);
+            sw.Stop();
+            usage.ElapsedMs = sw.ElapsedMilliseconds;
+
             var expectedIds = new HashSet<int>(batch.Select(b => b.Id));
             var parsed = ParseTranslationsJson(rawResponse, expectedIds);
 
@@ -100,7 +135,75 @@ namespace Lumina.Emby.Subtitle
                 throw new InvalidOperationException($"模型返回内容无法解析为有效翻译 JSON：{Truncate(rawResponse, 300)}");
             }
 
-            return parsed;
+            return new LlmBatchTranslationResult
+            {
+                Translations = parsed,
+                Usage = usage
+            };
+        }
+
+        /// <summary>
+        /// Extracts series-specific recurring character names, places, organizations, and signature terms
+        /// from a sample of subtitle lines (original + optional translated pairs).
+        /// </summary>
+        public async Task<(List<GlossaryEntry> Entries, LlmUsageStats Usage)> ExtractGlossaryTermsAsync(
+            PluginConfiguration cfg,
+            IReadOnlyList<(string Original, string Translated)> samplePairs,
+            string targetLanguage,
+            string seriesName,
+            CancellationToken ct)
+        {
+            if (cfg == null)
+            {
+                throw new ArgumentNullException(nameof(cfg));
+            }
+
+            if (samplePairs == null || samplePairs.Count == 0)
+            {
+                return (new List<GlossaryEntry>(), new LlmUsageStats());
+            }
+
+            var effectiveLang = string.IsNullOrWhiteSpace(targetLanguage)
+                ? (string.IsNullOrWhiteSpace(cfg.SubtitleTargetLanguage) ? "zh-CN" : cfg.SubtitleTargetLanguage)
+                : targetLanguage;
+            var langDisplay = SubtitleFormatHelper.GetTargetLanguageDisplayName(effectiveLang);
+
+            var systemPrompt =
+                $"你是一位影视术语整理专家。请从给定剧集字幕样本中提取最重要的专有名词对照表（角色人名、昵称、地名、组织、招式/技能名等），译名目标语言为{langDisplay}。\n" +
+                "要求：\n" +
+                "1. 只保留具有跨集复用价值的专有名词（最多 25 条），不要提取普通词汇或常见寒暄。\n" +
+                "2. 如果样本里已有译文，请优先提取样本中一致使用的译名；若仅有原文，请给出最符合该剧通行译法的译名。\n" +
+                "3. 严格返回 JSON 对象：{\"terms\": [{\"source\": \"原文\", \"target\": \"译文\", \"note\": \"简短说明(可选)\"}]}，不要输出其他文本或代码块。";
+
+            var sb = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(seriesName))
+            {
+                sb.AppendLine($"剧集名称：{seriesName}");
+            }
+
+            sb.AppendLine("【字幕样本】");
+            foreach (var (orig, trans) in samplePairs.Take(80))
+            {
+                if (string.IsNullOrWhiteSpace(orig)) continue;
+                var o = orig.Replace("\r", " ").Replace("\n", " ").Trim();
+                if (!string.IsNullOrWhiteSpace(trans))
+                {
+                    var t = trans.Replace("\r", " ").Replace("\n", " ").Trim();
+                    sb.Append("- ").Append(o).Append(" || ").AppendLine(t);
+                }
+                else
+                {
+                    sb.Append("- ").AppendLine(o);
+                }
+            }
+
+            var sw = Stopwatch.StartNew();
+            var (rawResponse, usage) = await SendWithRetryDetailedAsync(cfg, systemPrompt, sb.ToString(), ct).ConfigureAwait(false);
+            sw.Stop();
+            usage.ElapsedMs = sw.ElapsedMilliseconds;
+
+            var entries = ParseGlossaryJson(rawResponse);
+            return (entries, usage);
         }
 
         public async Task<(bool Ok, string Message)> TestConnectionAsync(PluginConfiguration cfg, CancellationToken ct)
@@ -159,7 +262,7 @@ namespace Lumina.Emby.Subtitle
             }
         }
 
-        private async Task<string> SendWithRetryAsync(
+        private async Task<(string Text, LlmUsageStats Usage)> SendWithRetryDetailedAsync(
             PluginConfiguration cfg,
             string systemPrompt,
             string userPrompt,
@@ -188,7 +291,8 @@ namespace Lumina.Emby.Subtitle
                             throw new InvalidOperationException($"模型返回空内容：{Truncate(body, 280)}");
                         }
 
-                        return text;
+                        var usage = ExtractUsageStats(cfg.SubtitleApiProvider, body, systemPrompt, userPrompt, text);
+                        return (text, usage);
                     }
 
                     var statusCode = (int)response.StatusCode;
@@ -726,30 +830,249 @@ namespace Lumina.Emby.Subtitle
             }
         }
 
-        private static string RenderSystemPrompt(
+        public static LlmUsageStats ExtractUsageStats(
+            SubtitleApiProvider provider,
+            string responseJson,
+            string systemPrompt,
+            string userPrompt,
+            string responseText)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(responseJson);
+                var root = doc.RootElement;
+                var prompt = 0;
+                var completion = 0;
+                var total = 0;
+                var found = false;
+
+                if (provider == SubtitleApiProvider.Gemini)
+                {
+                    if (root.TryGetProperty("usageMetadata", out var um) && um.ValueKind == JsonValueKind.Object)
+                    {
+                        if (TryReadInt(um, "promptTokenCount", out var p)) { prompt = p; found = true; }
+                        if (TryReadInt(um, "candidatesTokenCount", out var c)) { completion = c; found = true; }
+                        if (TryReadInt(um, "thoughtsTokenCount", out var th) && th > 0) { completion += th; found = true; }
+                        if (TryReadInt(um, "totalTokenCount", out var t)) { total = t; found = true; }
+                    }
+                }
+                else
+                {
+                    if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
+                    {
+                        if (TryReadInt(usageEl, "prompt_tokens", out var pt) || TryReadInt(usageEl, "input_tokens", out pt))
+                        {
+                            prompt = pt;
+                            found = true;
+                        }
+
+                        if (TryReadInt(usageEl, "completion_tokens", out var ct) || TryReadInt(usageEl, "output_tokens", out ct))
+                        {
+                            completion = ct;
+                            found = true;
+                        }
+
+                        if (TryReadInt(usageEl, "total_tokens", out var tt))
+                        {
+                            total = tt;
+                            found = true;
+                        }
+                    }
+                }
+
+                if (found && (prompt > 0 || completion > 0 || total > 0))
+                {
+                    if (total <= 0)
+                    {
+                        total = prompt + completion;
+                    }
+
+                    return new LlmUsageStats
+                    {
+                        PromptTokens = Math.Max(0, prompt),
+                        CompletionTokens = Math.Max(0, completion),
+                        TotalTokens = Math.Max(0, total),
+                        IsEstimated = false
+                    };
+                }
+            }
+            catch
+            {
+                // fall back to heuristic estimation
+            }
+
+            var estPrompt = EstimateTokenCount(systemPrompt) + EstimateTokenCount(userPrompt);
+            var estCompletion = EstimateTokenCount(responseText);
+            return new LlmUsageStats
+            {
+                PromptTokens = estPrompt,
+                CompletionTokens = estCompletion,
+                TotalTokens = estPrompt + estCompletion,
+                IsEstimated = true
+            };
+        }
+
+        private static bool TryReadInt(JsonElement obj, string propName, out int value)
+        {
+            value = 0;
+            if (obj.TryGetProperty(propName, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out value))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        internal static int EstimateTokenCount(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return 0;
+            }
+
+            double sum = 0;
+            foreach (var ch in text)
+            {
+                sum += ch > 0x7F ? 1.5 : 0.28;
+            }
+
+            return Math.Max(1, (int)Math.Ceiling(sum));
+        }
+
+        internal static List<GlossaryEntry> ParseGlossaryJson(string rawResponse)
+        {
+            var result = new List<GlossaryEntry>();
+            if (string.IsNullOrWhiteSpace(rawResponse))
+            {
+                return result;
+            }
+
+            var candidates = new List<string>();
+            var trimmed = rawResponse.Trim();
+            var fenceMatch = CodeFenceRegex.Match(trimmed);
+            if (fenceMatch.Success)
+            {
+                candidates.Add(fenceMatch.Groups[1].Value.Trim());
+            }
+
+            candidates.Add(trimmed);
+            var firstBrace = trimmed.IndexOf('{');
+            var lastBrace = trimmed.LastIndexOf('}');
+            if (firstBrace >= 0 && lastBrace > firstBrace)
+            {
+                candidates.Add(trimmed.Substring(firstBrace, lastBrace - firstBrace + 1));
+            }
+
+            var firstBracket = trimmed.IndexOf('[');
+            var lastBracket = trimmed.LastIndexOf(']');
+            if (firstBracket >= 0 && lastBracket > firstBracket)
+            {
+                candidates.Add(trimmed.Substring(firstBracket, lastBracket - firstBracket + 1));
+            }
+
+            foreach (var candidate in candidates)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(candidate);
+                    var root = doc.RootElement;
+                    JsonElement arr;
+                    if (root.ValueKind == JsonValueKind.Array)
+                    {
+                        arr = root;
+                    }
+                    else if (root.ValueKind == JsonValueKind.Object &&
+                             (TryGetPropertyCaseInsensitive(root, "terms", out arr) ||
+                              TryGetPropertyCaseInsensitive(root, "glossary", out arr) ||
+                              TryGetPropertyCaseInsensitive(root, "items", out arr)) &&
+                             arr.ValueKind == JsonValueKind.Array)
+                    {
+                        // matched array
+                    }
+                    else
+                    {
+                        continue;
+                    }
+
+                    foreach (var item in arr.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Object) continue;
+                        var src = TryGetStringField(item, "source", "term", "original", "key");
+                        var tgt = TryGetStringField(item, "target", "translation", "translated", "value");
+                        var note = TryGetStringField(item, "note", "desc", "category", "role");
+                        if (!string.IsNullOrWhiteSpace(src) && !string.IsNullOrWhiteSpace(tgt))
+                        {
+                            result.Add(new GlossaryEntry
+                            {
+                                SourceTerm = src.Trim(),
+                                TargetTerm = tgt.Trim(),
+                                Note = (note ?? string.Empty).Trim(),
+                                AutoExtracted = true
+                            });
+                        }
+                    }
+
+                    if (result.Count > 0)
+                    {
+                        return result;
+                    }
+                }
+                catch
+                {
+                    // try next candidate
+                }
+            }
+
+            return result;
+        }
+
+        private static string TryGetStringField(JsonElement obj, params string[] names)
+        {
+            foreach (var n in names)
+            {
+                if (TryGetPropertyCaseInsensitive(obj, n, out var el) && el.ValueKind == JsonValueKind.String)
+                {
+                    return el.GetString();
+                }
+            }
+
+            return null;
+        }
+
+        internal static string RenderSystemPrompt(
             PluginConfiguration cfg,
             string targetLanguageDisplay,
             string seriesName,
             string episodeTitle,
-            string exaContext)
+            string exaContext,
+            string glossaryContext = null)
         {
             var template = string.IsNullOrWhiteSpace(cfg.SubtitleCustomPrompt)
                 ? PluginConfiguration.DefaultSubtitlePrompt
                 : cfg.SubtitleCustomPrompt;
 
             var hasExaPlaceholder = template.Contains("{{exa_context}}", StringComparison.Ordinal);
+            var hasGlossaryPlaceholder = template.Contains("{{glossary}}", StringComparison.Ordinal);
 
             var rendered = template
                 .Replace("{{target_language}}", targetLanguageDisplay ?? string.Empty)
                 .Replace("{{series_name}}", seriesName ?? string.Empty)
                 .Replace("{{episode_title}}", episodeTitle ?? string.Empty)
-                .Replace("{{exa_context}}", exaContext ?? string.Empty);
+                .Replace("{{exa_context}}", exaContext ?? string.Empty)
+                .Replace("{{glossary}}", glossaryContext ?? string.Empty);
 
             if (!hasExaPlaceholder && !string.IsNullOrWhiteSpace(exaContext))
             {
                 rendered = rendered.TrimEnd() +
                            "\n\n【剧集背景与专有名词参考（Exa 搜索）】\n" +
                            exaContext.Trim();
+            }
+
+            if (!hasGlossaryPlaceholder && !string.IsNullOrWhiteSpace(glossaryContext))
+            {
+                rendered = rendered.TrimEnd() +
+                           "\n\n【本剧专属术语与角色名对照表（请严格遵循，保持全剧译名一致）】\n" +
+                           glossaryContext.Trim();
             }
 
             return rendered;

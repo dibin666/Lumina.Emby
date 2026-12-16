@@ -74,6 +74,15 @@ namespace Lumina.Emby.Configuration
         EmbeddedOnly = 3
     }
 
+    public enum SubtitleAssStylePreset
+    {
+        KeepOriginal = 0,
+        CinemaYellowWhite = 1,
+        AmberGoldSub = 2,
+        NetflixClean = 3,
+        Custom = 4
+    }
+
     public sealed class PluginConfiguration
     {
         // --- Chinese Enhanced Search ---
@@ -123,6 +132,16 @@ namespace Lumina.Emby.Configuration
         public int SubtitleConcurrency { get; set; } = 2;
         public string SubtitleTargetLanguage { get; set; } = "zh-CN";
         public SubtitleOutputMode SubtitleOutputMode { get; set; } = SubtitleOutputMode.BilingualTranslatedTop;
+        public SubtitleAssStylePreset SubtitleAssStylePreset { get; set; } = SubtitleAssStylePreset.KeepOriginal;
+        public string SubtitleAssPrimaryFont { get; set; } = string.Empty;
+        public int SubtitleAssPrimaryFontSize { get; set; } = 0;
+        public string SubtitleAssPrimaryColor { get; set; } = "#FFFFFF";
+        public string SubtitleAssOutlineColor { get; set; } = "#000000";
+        public string SubtitleAssSecondaryColor { get; set; } = "#D0D0D0";
+        public int SubtitleAssSecondaryScalePercent { get; set; } = 78;
+        public double SubtitleAssOutlineWidth { get; set; } = 2.0;
+        public bool SubtitleConvertSrtToAssForStyle { get; set; } = false;
+        public bool EnableAutoGlossaryExtraction { get; set; } = true;
         public string SubtitleCustomPrompt { get; set; } = DefaultSubtitlePrompt;
 
         // --- Exa Search Integration for Subtitle Context ---
@@ -167,6 +186,13 @@ namespace Lumina.Emby.Configuration
             SubtitleThinkingBudgetTokens = Math.Clamp(SubtitleThinkingBudgetTokens, 0, 65536);
             SubtitleTemperature = Math.Clamp(SubtitleTemperature, 0.0, 2.0);
             ExaMaxResults = Math.Clamp(ExaMaxResults, 1, 10);
+            SubtitleAssPrimaryFont = (SubtitleAssPrimaryFont ?? string.Empty).Trim();
+            SubtitleAssPrimaryFontSize = Math.Clamp(SubtitleAssPrimaryFontSize, 0, 120);
+            SubtitleAssPrimaryColor = NormalizeHexColor(SubtitleAssPrimaryColor, "#FFFFFF");
+            SubtitleAssOutlineColor = NormalizeHexColor(SubtitleAssOutlineColor, "#000000");
+            SubtitleAssSecondaryColor = NormalizeHexColor(SubtitleAssSecondaryColor, "#D0D0D0");
+            SubtitleAssSecondaryScalePercent = Math.Clamp(SubtitleAssSecondaryScalePercent, 50, 100);
+            SubtitleAssOutlineWidth = Math.Clamp(SubtitleAssOutlineWidth, 0.0, 6.0);
 
             if (string.IsNullOrWhiteSpace(SearchScopeTypes))
             {
@@ -230,6 +256,26 @@ namespace Lumina.Emby.Configuration
             }
 
             return trimmed.TrimEnd('/') + "/";
+        }
+
+        private static readonly Regex HexColor6Regex = new(@"^#?[0-9a-fA-F]{6}$", RegexOptions.Compiled);
+
+        public static string NormalizeHexColor(string raw, string fallback = "#FFFFFF")
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return fallback;
+            }
+
+            var trimmed = raw.Trim();
+            if (!HexColor6Regex.IsMatch(trimmed))
+            {
+                return fallback;
+            }
+
+            return trimmed.StartsWith("#", StringComparison.Ordinal)
+                ? trimmed.ToUpperInvariant()
+                : "#" + trimmed.ToUpperInvariant();
         }
 
         public const string DefaultSubtitlePrompt =

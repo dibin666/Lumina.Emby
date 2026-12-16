@@ -37,6 +37,195 @@ namespace Lumina.Emby.Subtitle
         public string TriggeredBy { get; set; } = "Manual-Plugin";
     }
 
+    public sealed class LlmUsageStats
+    {
+        public int PromptTokens { get; set; }
+        public int CompletionTokens { get; set; }
+        public int TotalTokens { get; set; }
+        public bool IsEstimated { get; set; }
+        public long ElapsedMs { get; set; }
+    }
+
+    public sealed class LlmBatchTranslationResult
+    {
+        public Dictionary<int, string> Translations { get; set; } = new();
+        public LlmUsageStats Usage { get; set; } = new();
+    }
+
+    public sealed class SubtitleAssStyleOptions
+    {
+        public SubtitleAssStylePreset Preset { get; set; } = SubtitleAssStylePreset.KeepOriginal;
+        public string PrimaryFont { get; set; } = string.Empty;
+        public int PrimaryFontSize { get; set; }
+        public string PrimaryColorHex { get; set; } = "#FFFFFF";
+        public string OutlineColorHex { get; set; } = "#000000";
+        public string SecondaryColorHex { get; set; } = "#D0D0D0";
+        public int SecondaryScalePercent { get; set; } = 78;
+        public double OutlineWidth { get; set; } = 2.0;
+        public double ShadowDepth { get; set; } = 1.0;
+        public bool SemiOpaqueBack { get; set; }
+        public bool ConvertSrtToAss { get; set; }
+
+        public bool IsStyled => Preset != SubtitleAssStylePreset.KeepOriginal;
+
+        public static SubtitleAssStyleOptions FromConfiguration(
+            PluginConfiguration cfg,
+            SubtitleAssStylePreset? presetOverride = null)
+        {
+            var c = cfg ?? new PluginConfiguration();
+            var preset = presetOverride ?? c.SubtitleAssStylePreset;
+            return preset switch
+            {
+                SubtitleAssStylePreset.CinemaYellowWhite => new SubtitleAssStyleOptions
+                {
+                    Preset = preset,
+                    PrimaryFont = "Microsoft YaHei",
+                    PrimaryFontSize = 0,
+                    PrimaryColorHex = "#FFFFFF",
+                    OutlineColorHex = "#101010",
+                    SecondaryColorHex = "#C8CCD4",
+                    SecondaryScalePercent = 76,
+                    OutlineWidth = 2.4,
+                    ShadowDepth = 1.2,
+                    ConvertSrtToAss = c.SubtitleConvertSrtToAssForStyle
+                },
+                SubtitleAssStylePreset.AmberGoldSub => new SubtitleAssStyleOptions
+                {
+                    Preset = preset,
+                    PrimaryFont = "Microsoft YaHei",
+                    PrimaryFontSize = 0,
+                    PrimaryColorHex = "#FFD54F",
+                    OutlineColorHex = "#141414",
+                    SecondaryColorHex = "#E8E8E8",
+                    SecondaryScalePercent = 76,
+                    OutlineWidth = 2.2,
+                    ShadowDepth = 1.0,
+                    ConvertSrtToAss = c.SubtitleConvertSrtToAssForStyle
+                },
+                SubtitleAssStylePreset.NetflixClean => new SubtitleAssStyleOptions
+                {
+                    Preset = preset,
+                    PrimaryFont = "Noto Sans CJK SC",
+                    PrimaryFontSize = 0,
+                    PrimaryColorHex = "#FAFAFA",
+                    OutlineColorHex = "#0B0D12",
+                    SecondaryColorHex = "#B8C0CC",
+                    SecondaryScalePercent = 74,
+                    OutlineWidth = 1.6,
+                    ShadowDepth = 2.0,
+                    SemiOpaqueBack = true,
+                    ConvertSrtToAss = c.SubtitleConvertSrtToAssForStyle
+                },
+                SubtitleAssStylePreset.Custom => new SubtitleAssStyleOptions
+                {
+                    Preset = preset,
+                    PrimaryFont = (c.SubtitleAssPrimaryFont ?? string.Empty).Trim(),
+                    PrimaryFontSize = Math.Clamp(c.SubtitleAssPrimaryFontSize, 0, 120),
+                    PrimaryColorHex = PluginConfiguration.NormalizeHexColor(c.SubtitleAssPrimaryColor, "#FFFFFF"),
+                    OutlineColorHex = PluginConfiguration.NormalizeHexColor(c.SubtitleAssOutlineColor, "#000000"),
+                    SecondaryColorHex = PluginConfiguration.NormalizeHexColor(c.SubtitleAssSecondaryColor, "#D0D0D0"),
+                    SecondaryScalePercent = Math.Clamp(c.SubtitleAssSecondaryScalePercent, 50, 100),
+                    OutlineWidth = Math.Clamp(c.SubtitleAssOutlineWidth, 0.0, 6.0),
+                    ShadowDepth = 1.0,
+                    ConvertSrtToAss = c.SubtitleConvertSrtToAssForStyle
+                },
+                _ => new SubtitleAssStyleOptions
+                {
+                    Preset = SubtitleAssStylePreset.KeepOriginal,
+                    SecondaryScalePercent = 82,
+                    ConvertSrtToAss = false
+                }
+            };
+        }
+
+        /// <summary>
+        /// Converts HTML #RRGGBB hex to ASS &amp;H00BBGGRR&amp; color syntax (or &amp;HaaBBGGRR for [V4+ Styles]).
+        /// </summary>
+        public static string HexToAssOverrideColor(string hex, string fallback = "#FFFFFF")
+        {
+            var norm = PluginConfiguration.NormalizeHexColor(hex, fallback);
+            var r = norm.Substring(1, 2);
+            var g = norm.Substring(3, 2);
+            var b = norm.Substring(5, 2);
+            return $"&H00{b}{g}{r}&";
+        }
+
+        public static string HexToAssStyleColor(string hex, string alphaHex = "00", string fallback = "#FFFFFF")
+        {
+            var norm = PluginConfiguration.NormalizeHexColor(hex, fallback);
+            var r = norm.Substring(1, 2);
+            var g = norm.Substring(3, 2);
+            var b = norm.Substring(5, 2);
+            return $"&H{alphaHex}{b}{g}{r}";
+        }
+    }
+
+    public sealed class SubtitlePreviewRequest
+    {
+        public long EpisodeId { get; set; }
+        public string SubtitlePath { get; set; } = string.Empty;
+        public int? StreamIndex { get; set; }
+        public string SourceLanguage { get; set; } = string.Empty;
+        public string TargetLanguage { get; set; } = string.Empty;
+        public SubtitleOutputMode? OutputMode { get; set; }
+        public bool? UseExaSearch { get; set; }
+        public int PreviewLineCount { get; set; } = 15;
+    }
+
+    public sealed class SubtitlePreviewLine
+    {
+        public int Index { get; set; }
+        public string Original { get; set; } = string.Empty;
+        public string Translated { get; set; } = string.Empty;
+    }
+
+    public sealed class SubtitlePreviewResult
+    {
+        public bool Ok { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public long EpisodeId { get; set; }
+        public string EpisodeLabel { get; set; } = string.Empty;
+        public string TrackDisplayName { get; set; } = string.Empty;
+        public string Format { get; set; } = string.Empty;
+        public string OutputFormat { get; set; } = string.Empty;
+        public string TargetLanguage { get; set; } = string.Empty;
+        public string OutputMode { get; set; } = string.Empty;
+        public string StylePreset { get; set; } = string.Empty;
+        public string PrimaryColorHex { get; set; } = "#FFFFFF";
+        public string SecondaryColorHex { get; set; } = "#D0D0D0";
+        public string OutlineColorHex { get; set; } = "#000000";
+        public string ModelName { get; set; } = string.Empty;
+        public int TotalSourceLines { get; set; }
+        public int PreviewedLines { get; set; }
+        public int GlossaryCount { get; set; }
+        public bool UsedExa { get; set; }
+        public int TotalTokens { get; set; }
+        public bool UsageEstimated { get; set; }
+        public long ElapsedMs { get; set; }
+        public List<SubtitlePreviewLine> Lines { get; set; } = new();
+    }
+
+    public sealed class SeriesGlossarySnapshot
+    {
+        public long SeriesId { get; set; }
+        public string SeriesName { get; set; } = string.Empty;
+        public int Count { get; set; }
+        public string RawText { get; set; } = string.Empty;
+        public List<GlossaryEntry> Entries { get; set; } = new();
+    }
+
+    public sealed class GlossaryExtractResult
+    {
+        public bool Ok { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public int ExtractedCount { get; set; }
+        public int AddedCount { get; set; }
+        public int TotalTokens { get; set; }
+        public long ElapsedMs { get; set; }
+        public List<GlossaryEntry> ExtractedEntries { get; set; } = new();
+        public List<GlossaryEntry> MergedEntries { get; set; } = new();
+    }
+
     public sealed class SubtitleJobSnapshot
     {
         public string JobId { get; set; } = string.Empty;
@@ -273,19 +462,22 @@ namespace Lumina.Emby.Subtitle
             string videoPath,
             string format,
             string targetLanguage,
-            SubtitleOutputMode mode)
+            SubtitleOutputMode mode,
+            bool forceAssExtension = false)
         {
-            var ext = (format ?? "SRT").ToUpperInvariant() switch
-            {
-                "ASS" => ".ass",
-                "VTT" => ".vtt",
-                "SBV" => ".sbv",
-                "LRC" => ".lrc",
-                "TTML" => ".ttml",
-                "SMI" => ".smi",
-                _ => ".srt"
-            };
-            return BuildTranslatedSubtitlePath(videoPath, "embedded" + ext, targetLanguage, mode);
+            var ext = forceAssExtension
+                ? ".ass"
+                : (format ?? "SRT").ToUpperInvariant() switch
+                {
+                    "ASS" => ".ass",
+                    "VTT" => ".vtt",
+                    "SBV" => ".sbv",
+                    "LRC" => ".lrc",
+                    "TTML" => ".ttml",
+                    "SMI" => ".smi",
+                    _ => ".srt"
+                };
+            return BuildTranslatedSubtitlePath(videoPath, "embedded" + ext, targetLanguage, mode, forceAssExtension);
         }
 
         public static bool IsImageSubtitleExtension(string ext)
@@ -482,7 +674,8 @@ namespace Lumina.Emby.Subtitle
             string videoPath,
             string sourceSubPath,
             string targetLanguage,
-            SubtitleOutputMode mode)
+            SubtitleOutputMode mode,
+            bool forceAssExtension = false)
         {
             var videoDir = !string.IsNullOrWhiteSpace(videoPath)
                 ? Path.GetDirectoryName(videoPath)
@@ -502,14 +695,16 @@ namespace Lumina.Emby.Subtitle
             var isoTag = GetTargetLanguageFileTag(targetLanguage);
 
             var sourceExt = Path.GetExtension(sourceSubPath ?? string.Empty).ToLowerInvariant();
-            var targetExt = sourceExt switch
-            {
-                ".ass" or ".ssa" => ".ass",
-                ".srt" => ".srt",
-                ".vtt" => ".vtt",
-                "" => ".srt",
-                _ => sourceExt
-            };
+            var targetExt = forceAssExtension
+                ? ".ass"
+                : sourceExt switch
+                {
+                    ".ass" or ".ssa" => ".ass",
+                    ".srt" => ".srt",
+                    ".vtt" => ".vtt",
+                    "" => ".srt",
+                    _ => sourceExt
+                };
 
             var fileName = $"{videoNameWithoutExt}.自动翻译-{modeTag}{langLabel}.{isoTag}{targetExt}";
             return Path.Combine(videoDir, fileName);

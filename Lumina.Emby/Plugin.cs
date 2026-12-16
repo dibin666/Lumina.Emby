@@ -30,6 +30,7 @@ namespace Lumina.Emby
 
         public ConfigurationStore ConfigStore { get; internal set; }
         public ProcessingLogRepository LogRepository { get; internal set; }
+        public SeriesGlossaryRepository GlossaryRepository { get; internal set; }
         public SearchIndexService SearchIndexService { get; internal set; }
         public IntroDetectionEngine IntroDetectionEngine { get; internal set; }
         public SubtitleTranslationService SubtitleTranslationService { get; internal set; }

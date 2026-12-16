@@ -151,6 +151,160 @@ namespace Lumina.Emby.Subtitle
             };
         }
 
+        public static bool CanExportStyledAss(ParsedTextSubtitle parsed)
+        {
+            return parsed != null &&
+                   (string.Equals(parsed.Format, "SRT", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(parsed.Format, "VTT", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(parsed.Format, "SBV", StringComparison.OrdinalIgnoreCase)) &&
+                   parsed.InternalModel is List<SrtCueBlock>;
+        }
+
+        /// <summary>
+        /// Exports an SRT / WebVTT / SBV subtitle with translations into a clean 1920x1080 ASS file
+        /// using the configured bilingual style template.
+        /// </summary>
+        public static string ExportAsStyledAss(
+            ParsedTextSubtitle parsed,
+            IReadOnlyDictionary<int, string> translations,
+            SubtitleOutputMode mode,
+            SubtitleAssStyleOptions style)
+        {
+            if (!CanExportStyledAss(parsed))
+            {
+                return ApplyTranslations(parsed, translations, mode);
+            }
+
+            var s = style ?? new SubtitleAssStyleOptions();
+            var fontName = !string.IsNullOrWhiteSpace(s.PrimaryFont)
+                ? AssSubtitleProcessor.SanitizeAssFontName(s.PrimaryFont)
+                : "Microsoft YaHei";
+            var primarySize = s.PrimaryFontSize > 0 ? Math.Clamp(s.PrimaryFontSize, 20, 120) : 64;
+            var secondarySize = Math.Max(18, (int)Math.Round(primarySize * Math.Clamp(s.SecondaryScalePercent, 50, 100) / 100.0));
+            var primaryColor = SubtitleAssStyleOptions.HexToAssStyleColor(s.PrimaryColorHex, "00", "#FFFFFF");
+            var secondaryColor = SubtitleAssStyleOptions.HexToAssStyleColor(s.SecondaryColorHex, "00", "#D0D0D0");
+            var outlineColor = SubtitleAssStyleOptions.HexToAssStyleColor(s.OutlineColorHex, "00", "#000000");
+            var backColor = s.SemiOpaqueBack ? "&H90000000" : "&H80000000";
+            var borderStyle = s.SemiOpaqueBack ? 3 : 1;
+            var outlineWidth = Math.Clamp(s.OutlineWidth, 0.0, 6.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            var secOutline = Math.Max(0.8, Math.Round(Math.Clamp(s.OutlineWidth, 0.0, 6.0) * 0.75, 2))
+                .ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            var shadow = Math.Clamp(s.ShadowDepth, 0.0, 6.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+            var sb = new StringBuilder(4096);
+            sb.AppendLine("[Script Info]");
+            sb.AppendLine("Title: Lumina Translated Subtitle");
+            sb.AppendLine("ScriptType: v4.00+");
+            sb.AppendLine("PlayResX: 1920");
+            sb.AppendLine("PlayResY: 1080");
+            sb.AppendLine("WrapStyle: 0");
+            sb.AppendLine("ScaledBorderAndShadow: yes");
+            sb.AppendLine();
+            sb.AppendLine("[V4+ Styles]");
+            sb.AppendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding");
+            sb.AppendLine($"Style: LuminaPrimary,{fontName},{primarySize},{primaryColor},&H000000FF,{outlineColor},{backColor},0,0,0,0,100,100,0,0,{borderStyle},{outlineWidth},{shadow},2,60,60,42,1");
+            sb.AppendLine($"Style: LuminaSecondary,{fontName},{secondarySize},{secondaryColor},&H000000FF,{outlineColor},{backColor},0,0,0,0,100,100,0,0,{borderStyle},{secOutline},{shadow},2,60,60,42,1");
+            sb.AppendLine();
+            sb.AppendLine("[Events]");
+            sb.AppendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text");
+
+            var secOverride = $"{{\\fs{secondarySize}\\1c{SubtitleAssStyleOptions.HexToAssOverrideColor(s.SecondaryColorHex, "#D0D0D0")}}}";
+            var priOverride = $"{{\\fs{primarySize}\\1c{SubtitleAssStyleOptions.HexToAssOverrideColor(s.PrimaryColorHex, "#FFFFFF")}}}";
+
+            var blocks = (List<SrtCueBlock>)parsed.InternalModel;
+            foreach (var b in blocks)
+            {
+                if (b.EntryIndex < 0)
+                {
+                    continue;
+                }
+
+                if (!TryExtractCueAssTimestamps(b.HeaderLines, out var startAss, out var endAss))
+                {
+                    continue;
+                }
+
+                var entry = parsed.Entries[b.EntryIndex];
+                var origClean = ConvertCueTextToAss(entry.OriginalText);
+                string finalText;
+
+                if (!translations.TryGetValue(b.EntryIndex, out var rawTrans) || string.IsNullOrWhiteSpace(rawTrans))
+                {
+                    finalText = origClean;
+                }
+                else
+                {
+                    var restored = RestorePlaceholders(rawTrans, entry.InlineTags);
+                    var transClean = ConvertCueTextToAss(restored);
+                    finalText = mode switch
+                    {
+                        SubtitleOutputMode.TranslatedOnly => transClean,
+                        SubtitleOutputMode.BilingualOriginalTop => $"{secOverride}{origClean}\\N{priOverride}{transClean}",
+                        _ => $"{transClean}\\N{secOverride}{origClean}"
+                    };
+                }
+
+                sb.Append("Dialogue: 0,")
+                    .Append(startAss).Append(',')
+                    .Append(endAss).Append(",LuminaPrimary,,0,0,0,,")
+                    .AppendLine(finalText);
+            }
+
+            return sb.ToString();
+        }
+
+        private static readonly Regex CueTimeRangeRegex = new(
+            @"(?:(\d{1,2}):)?(\d{2}):(\d{2})[,\.](\d{1,3})\s*(?:-->|,)\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,\.](\d{1,3})",
+            RegexOptions.Compiled);
+
+        private static bool TryExtractCueAssTimestamps(string headerLines, out string startAss, out string endAss)
+        {
+            startAss = string.Empty;
+            endAss = string.Empty;
+            if (string.IsNullOrWhiteSpace(headerLines))
+            {
+                return false;
+            }
+
+            var m = CueTimeRangeRegex.Match(headerLines);
+            if (!m.Success)
+            {
+                return false;
+            }
+
+            startAss = FormatAssTimestamp(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value);
+            endAss = FormatAssTimestamp(m.Groups[5].Value, m.Groups[6].Value, m.Groups[7].Value, m.Groups[8].Value);
+            return true;
+        }
+
+        private static string FormatAssTimestamp(string hRaw, string mRaw, string sRaw, string msRaw)
+        {
+            var h = string.IsNullOrEmpty(hRaw) ? 0 : int.Parse(hRaw, System.Globalization.CultureInfo.InvariantCulture);
+            var min = int.Parse(mRaw, System.Globalization.CultureInfo.InvariantCulture);
+            var sec = int.Parse(sRaw, System.Globalization.CultureInfo.InvariantCulture);
+            var msPadded = msRaw.PadRight(3, '0').Substring(0, 3);
+            var cs = int.Parse(msPadded, System.Globalization.CultureInfo.InvariantCulture) / 10;
+            return $"{h}:{min:D2}:{sec:D2}.{cs:D2}";
+        }
+
+        private static string ConvertCueTextToAss(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return string.Empty;
+            }
+
+            var cleaned = Regex.Replace(text, @"</?i>", m => m.Value.StartsWith("</", StringComparison.Ordinal) ? "{\\i0}" : "{\\i1}", RegexOptions.IgnoreCase);
+            cleaned = Regex.Replace(cleaned, @"</?b>", m => m.Value.StartsWith("</", StringComparison.Ordinal) ? "{\\b0}" : "{\\b1}", RegexOptions.IgnoreCase);
+            cleaned = Regex.Replace(cleaned, @"</?u>", m => m.Value.StartsWith("</", StringComparison.Ordinal) ? "{\\u0}" : "{\\u1}", RegexOptions.IgnoreCase);
+            cleaned = Regex.Replace(cleaned, @"<[^>]+>", string.Empty);
+            return cleaned
+                .Replace("\r\n", @"\N")
+                .Replace("\r", @"\N")
+                .Replace("\n", @"\N")
+                .Trim();
+        }
+
         #region SRT
         private sealed class SrtCueBlock
         {

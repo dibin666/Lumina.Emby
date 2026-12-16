@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Emby.Web.GenericEdit.Common;
 using Emby.Web.GenericEdit.Elements;
+using Emby.Web.GenericEdit.Elements.List;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Model.Plugins.UI.Views;
@@ -28,6 +29,7 @@ namespace Lumina.Emby.UI
         private ItemStatus _testApiLevel = ItemStatus.None;
         private string _testExaMessage = string.Empty;
         private ItemStatus _testExaLevel = ItemStatus.None;
+        private SubtitlePreviewResult _manualPreview;
 
         public override string Caption => "Lumina";
         public override string SubCaption => LuminaLocalization.T("sub.title");
@@ -65,6 +67,18 @@ namespace Lumina.Emby.UI
                 SubtitleSourcePreference = cfg.SubtitleSourcePreference.ToString(),
                 PreferredSourceLanguages = cfg.PreferredSourceLanguages,
                 OverwriteExistingTranslatedSubtitles = cfg.OverwriteExistingTranslatedSubtitles,
+                EnableAutoGlossaryExtraction = cfg.EnableAutoGlossaryExtraction,
+                SubtitleAssStylePreset = cfg.SubtitleAssStylePreset.ToString(),
+                IsStyledAssPreset = cfg.SubtitleAssStylePreset != SubtitleAssStylePreset.KeepOriginal,
+                IsCustomAssStyle = cfg.SubtitleAssStylePreset == SubtitleAssStylePreset.Custom,
+                SubtitleConvertSrtToAssForStyle = cfg.SubtitleConvertSrtToAssForStyle,
+                SubtitleAssPrimaryFont = cfg.SubtitleAssPrimaryFont ?? string.Empty,
+                SubtitleAssPrimaryFontSize = cfg.SubtitleAssPrimaryFontSize,
+                SubtitleAssPrimaryColor = cfg.SubtitleAssPrimaryColor ?? "#FFFFFF",
+                SubtitleAssSecondaryColor = cfg.SubtitleAssSecondaryColor ?? "#D0D0D0",
+                SubtitleAssOutlineColor = cfg.SubtitleAssOutlineColor ?? "#000000",
+                SubtitleAssSecondaryScalePercent = cfg.SubtitleAssSecondaryScalePercent,
+                SubtitleAssOutlineWidth = cfg.SubtitleAssOutlineWidth,
                 SubtitleCustomPrompt = cfg.SubtitleCustomPrompt,
                 EnableAutoSubtitleTranslate = cfg.EnableAutoSubtitleTranslate,
                 AutoSubtitleScope = cfg.AutoSubtitleScope.ToString(),
@@ -85,12 +99,75 @@ namespace Lumina.Emby.UI
             opts.ShowTestExaResult = !string.IsNullOrEmpty(_testExaMessage);
             opts.TestExaResultStatus = new StatusItem(LuminaLocalization.T("sub.testExaResult", lang), LuminaLocalization.ToLocaleText(_testExaMessage, lang), _testExaLevel);
 
+            var usageSnap = _plugin.LogRepository?.GetApiUsageSummary(7);
+            var (recentLine, totalLine, hasUsage) = DashboardDataService.BuildApiUsageCardLines(usageSnap, lang);
+            var usageCombined = hasUsage ? $"{recentLine} | {totalLine}" : recentLine;
+            opts.ApiUsageSummaryStatus = new StatusItem(
+                LuminaLocalization.T("sub.usageSummary", lang),
+                usageCombined,
+                hasUsage ? ItemStatus.Succeeded : ItemStatus.None);
+
+            PopulateManualPreview(opts, lang);
+
             // This card is command feedback, not a frozen copy of a running job's progress.
             // Live progress is rendered separately so it never rebuilds the editable form.
             var statusText = string.IsNullOrEmpty(_statusMessage) ? LuminaLocalization.T("dash.ready", lang) : LuminaLocalization.ToLocaleText(_statusMessage, lang);
             opts.SubtitleStatus = new StatusItem(LuminaLocalization.T("dash.subtitleStatus", lang), statusText, _statusLevel);
 
             return opts;
+        }
+
+        private void PopulateManualPreview(SubtitleOptions opts, LuminaLanguage lang)
+        {
+            opts.ManualPreviewList ??= new GenericItemList();
+            opts.ManualPreviewList.Clear();
+
+            if (_manualPreview == null)
+            {
+                opts.HasManualPreview = false;
+                opts.HasManualPreviewLines = false;
+                opts.ManualPreviewStatus = new StatusItem(LuminaLocalization.T("sub.previewSummary", lang), string.Empty, ItemStatus.None);
+                return;
+            }
+
+            opts.HasManualPreview = true;
+            if (_manualPreview.Ok)
+            {
+                var tokensStr = DashboardDataService.FormatTokenCount(_manualPreview.TotalTokens, _manualPreview.UsageEstimated);
+                var meta = NativeUiLocalization.Format(
+                    lang,
+                    "epDlg.previewMeta",
+                    _manualPreview.ModelName,
+                    _manualPreview.PreviewedLines,
+                    _manualPreview.TotalSourceLines,
+                    _manualPreview.OutputFormat,
+                    _manualPreview.GlossaryCount,
+                    tokensStr,
+                    _manualPreview.ElapsedMs / 1000.0);
+                opts.ManualPreviewStatus = new StatusItem(LuminaLocalization.T("sub.previewSummary", lang), meta, ItemStatus.Succeeded);
+
+                foreach (var line in _manualPreview.Lines)
+                {
+                    opts.ManualPreviewList.Add(new GenericListItem(
+                        IconNames.subtitles,
+                        $"#{line.Index}  {line.Translated}",
+                        line.Original)
+                    {
+                        IconMode = ItemListIconMode.SmallRegular,
+                        Status = ItemStatus.None
+                    });
+                }
+
+                opts.HasManualPreviewLines = opts.ManualPreviewList.Count > 0;
+            }
+            else
+            {
+                opts.ManualPreviewStatus = new StatusItem(
+                    LuminaLocalization.T("sub.previewSummary", lang),
+                    LuminaLocalization.ToLocaleText(_manualPreview.Message, lang),
+                    ItemStatus.Failed);
+                opts.HasManualPreviewLines = false;
+            }
         }
 
         private void PopulateLibraryAndSeriesLists(SubtitleOptions opts, LuminaLanguage lang)
@@ -317,6 +394,20 @@ namespace Lumina.Emby.UI
 
                 cfg.PreferredSourceLanguages = opts.PreferredSourceLanguages ?? string.Empty;
                 cfg.OverwriteExistingTranslatedSubtitles = opts.OverwriteExistingTranslatedSubtitles;
+                cfg.EnableAutoGlossaryExtraction = opts.EnableAutoGlossaryExtraction;
+                if (Enum.TryParse<SubtitleAssStylePreset>(opts.SubtitleAssStylePreset, true, out var stylePreset))
+                {
+                    cfg.SubtitleAssStylePreset = stylePreset;
+                }
+
+                cfg.SubtitleConvertSrtToAssForStyle = opts.SubtitleConvertSrtToAssForStyle;
+                cfg.SubtitleAssPrimaryFont = (opts.SubtitleAssPrimaryFont ?? string.Empty).Trim();
+                cfg.SubtitleAssPrimaryFontSize = opts.SubtitleAssPrimaryFontSize;
+                cfg.SubtitleAssPrimaryColor = PluginConfiguration.NormalizeHexColor(opts.SubtitleAssPrimaryColor, "#FFFFFF");
+                cfg.SubtitleAssSecondaryColor = PluginConfiguration.NormalizeHexColor(opts.SubtitleAssSecondaryColor, "#D0D0D0");
+                cfg.SubtitleAssOutlineColor = PluginConfiguration.NormalizeHexColor(opts.SubtitleAssOutlineColor, "#000000");
+                cfg.SubtitleAssSecondaryScalePercent = opts.SubtitleAssSecondaryScalePercent;
+                cfg.SubtitleAssOutlineWidth = opts.SubtitleAssOutlineWidth;
                 cfg.SubtitleCustomPrompt = opts.SubtitleCustomPrompt ?? PluginConfiguration.DefaultSubtitlePrompt;
 
                 cfg.EnableAutoSubtitleTranslate = opts.EnableAutoSubtitleTranslate;
@@ -353,6 +444,22 @@ namespace Lumina.Emby.UI
         public override async Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
         {
             var posted = ContentData as SubtitleOptions;
+            if (commandId == "ChangeAssStylePreset")
+            {
+                if (posted == null) return null;
+                var preset = Enum.TryParse<SubtitleAssStylePreset>(posted.SubtitleAssStylePreset, true, out var p)
+                    ? p
+                    : SubtitleAssStylePreset.KeepOriginal;
+                posted.IsStyledAssPreset = preset != SubtitleAssStylePreset.KeepOriginal;
+                posted.IsCustomAssStyle = preset == SubtitleAssStylePreset.Custom;
+                var lang = LuminaLocalization.GetCurrentLanguage();
+                PopulateLibraryAndSeriesLists(posted, lang);
+                PopulateUserPermissionList(posted, _plugin.ConfigStore?.CloneCurrent() ?? new PluginConfiguration(), lang);
+                PopulateManualEpisodeAndSubtitleLists(posted, lang);
+                PopulateManualPreview(posted, lang);
+                return this;
+            }
+
             if (commandId == "SelectManualSeries" || commandId == "SelectManualEpisode")
             {
                 if (posted == null) return null;
@@ -429,6 +536,37 @@ namespace Lumina.Emby.UI
                     svc?.StartAutoScanBackground();
                     _statusMessage = LuminaLocalization.T("sub.msg.autoStarted");
                     _statusLevel = ItemStatus.Succeeded;
+                    break;
+
+                case "PreviewManualSubtitle":
+                    if (posted != null)
+                    {
+                        ApplyOptionsToConfig(posted);
+                    }
+
+                    if (svc == null)
+                    {
+                        _statusMessage = LuminaLocalization.T("sub.msg.notReady");
+                        _statusLevel = ItemStatus.Failed;
+                    }
+                    else if (long.TryParse(_manualEpisodeId, out var previewEpId) && previewEpId > 0)
+                    {
+                        var lang = LuminaLocalization.GetCurrentLanguage();
+                        _manualPreview = await svc.PreviewEpisodeTranslationAsync(new SubtitlePreviewRequest
+                        {
+                            EpisodeId = previewEpId,
+                            SubtitlePath = string.IsNullOrWhiteSpace(_manualSubtitlePath) ? null : _manualSubtitlePath,
+                            SourceLanguage = string.Equals(_manualSourceLanguage, "AUTO", StringComparison.OrdinalIgnoreCase) ? null : _manualSourceLanguage,
+                            PreviewLineCount = 15
+                        }, CancellationToken.None).ConfigureAwait(false);
+                        _statusMessage = LuminaLocalization.ToLocaleText(_manualPreview.Message, lang);
+                        _statusLevel = _manualPreview.Ok ? ItemStatus.Succeeded : ItemStatus.Failed;
+                    }
+                    else
+                    {
+                        _statusMessage = LuminaLocalization.T("sub.msg.previewSelectEp");
+                        _statusLevel = ItemStatus.Warning;
+                    }
                     break;
 
                 case "ManualTranslateSubtitle":

@@ -25,6 +25,7 @@ namespace Lumina.Emby.Subtitle
         private readonly IMediaSourceManager _mediaSourceManager;
         private readonly ConfigurationStore _configStore;
         private readonly ProcessingLogRepository _logRepo;
+        private readonly SeriesGlossaryRepository _glossaryRepo;
         private readonly ExaSearchClient _exaClient;
         private readonly LlmTranslationClient _llmClient;
         private readonly SubtitleProgressTracker _tracker;
@@ -39,6 +40,7 @@ namespace Lumina.Emby.Subtitle
         private volatile bool _disposed;
 
         public SubtitleProgressTracker ProgressTracker => _tracker;
+        public SeriesGlossaryRepository GlossaryRepository => _glossaryRepo;
         public event EventHandler SubtitleCompleted;
 
         public SubtitleTranslationService(
@@ -49,20 +51,23 @@ namespace Lumina.Emby.Subtitle
             ProcessingLogRepository logRepo,
             string dataFolder,
             ILogger logger,
-            string ffmpegPath = null)
+            string ffmpegPath = null,
+            SeriesGlossaryRepository glossaryRepo = null,
+            System.Net.Http.HttpMessageHandler llmHttpHandler = null)
         {
             _libraryManager = libraryManager;
             _providerManager = providerManager;
             _mediaSourceManager = mediaSourceManager;
             _configStore = configStore;
             _logRepo = logRepo;
+            _glossaryRepo = glossaryRepo;
             _logger = logger;
             _ffmpegPath = !string.IsNullOrWhiteSpace(ffmpegPath)
                 ? ffmpegPath
                 : (File.Exists("/bin/ffmpeg") ? "/bin/ffmpeg" : "ffmpeg");
 
             _exaClient = new ExaSearchClient(dataFolder, logger);
-            _llmClient = new LlmTranslationClient(logger);
+            _llmClient = new LlmTranslationClient(logger, llmHttpHandler);
             _tracker = new SubtitleProgressTracker();
 
             var maxConc = Math.Clamp(_configStore?.Current?.SubtitleConcurrency ?? 2, 1, 8);
@@ -501,6 +506,423 @@ namespace Lumina.Emby.Subtitle
             return _exaClient.TestConnectionAsync(cfg, ct);
         }
 
+        /// <summary>
+        /// Dry-run preview: translates only the first N lines (default 15) without writing any file to disk.
+        /// Applies series glossary and optional Exa context, and records preview API usage.
+        /// </summary>
+        public async Task<SubtitlePreviewResult> PreviewEpisodeTranslationAsync(
+            SubtitlePreviewRequest request,
+            CancellationToken ct)
+        {
+            var sw = Stopwatch.StartNew();
+            if (request == null || request.EpisodeId <= 0)
+            {
+                return new SubtitlePreviewResult { Ok = false, Message = "未指定待预览的单集或影片" };
+            }
+
+            var item = _libraryManager?.GetItemById(request.EpisodeId);
+            if (item == null)
+            {
+                return new SubtitlePreviewResult { Ok = false, EpisodeId = request.EpisodeId, Message = $"未找到对应的单集/影片 (ID: {request.EpisodeId})" };
+            }
+
+            var cfg = _configStore?.CloneCurrent() ?? new PluginConfiguration();
+            var (_, seriesId, seriesName, epLabel) = ResolveItemMeta(item);
+            var targetLang = !string.IsNullOrWhiteSpace(request.TargetLanguage) ? request.TargetLanguage.Trim() : cfg.SubtitleTargetLanguage;
+            var outputMode = request.OutputMode ?? cfg.SubtitleOutputMode;
+            var useExa = request.UseExaSearch ?? cfg.EnableExaSearch;
+            var maxLines = Math.Clamp(request.PreviewLineCount <= 0 ? 15 : request.PreviewLineCount, 5, 25);
+            var styleOpts = SubtitleAssStyleOptions.FromConfiguration(cfg);
+
+            string tempExtractedPath = null;
+            try
+            {
+                var tracks = ListEpisodeExternalSubtitles(item.InternalId);
+                var explicitKey = request.SubtitlePath;
+                if (string.IsNullOrWhiteSpace(explicitKey) && request.StreamIndex.HasValue && request.StreamIndex.Value >= 0)
+                {
+                    explicitKey = $"embedded:{request.StreamIndex.Value}";
+                }
+
+                var sourceTrack = SelectSourceTrack(
+                    tracks,
+                    explicitKey,
+                    request.SourceLanguage,
+                    cfg.PreferredSourceLanguages,
+                    cfg.SubtitleSourcePreference);
+                if (sourceTrack == null)
+                {
+                    return new SubtitlePreviewResult
+                    {
+                        Ok = false,
+                        EpisodeId = item.InternalId,
+                        EpisodeLabel = epLabel,
+                        Message = "未找到可预览的外挂或内嵌文本字幕"
+                    };
+                }
+
+                string workingPath;
+                if (sourceTrack.IsExternal)
+                {
+                    workingPath = sourceTrack.Path;
+                }
+                else
+                {
+                    tempExtractedPath = await ExtractEmbeddedSubtitleAsync(item.Path, sourceTrack, ct).ConfigureAwait(false);
+                    workingPath = tempExtractedPath;
+                }
+
+                var rawContent = SrtVttSubtitleProcessor.ReadSubtitleFileWithEncoding(workingPath);
+                var isAss = string.Equals(sourceTrack.Format, "ASS", StringComparison.OrdinalIgnoreCase);
+
+                List<SubtitleTranslationItem> allItems;
+                List<string> plainOriginals;
+                bool canConvertToAss;
+
+                if (isAss)
+                {
+                    var assDoc = AssSubtitleProcessor.Parse(rawContent);
+                    allItems = assDoc.Entries
+                        .Select(e => new SubtitleTranslationItem { Id = e.EntryIndex, Text = e.PlaceholderText })
+                        .ToList();
+                    plainOriginals = assDoc.Entries.Select(e => e.OriginalPlainText).ToList();
+                    canConvertToAss = false;
+                }
+                else
+                {
+                    var textDoc = SrtVttSubtitleProcessor.Parse(workingPath, rawContent);
+                    allItems = textDoc.Entries
+                        .Select(e => new SubtitleTranslationItem { Id = e.EntryIndex, Text = e.PlaceholderText })
+                        .ToList();
+                    plainOriginals = textDoc.Entries.Select(e => e.OriginalText).ToList();
+                    canConvertToAss = styleOpts.IsStyled && styleOpts.ConvertSrtToAss && SrtVttSubtitleProcessor.CanExportStyledAss(textDoc);
+                }
+
+                if (allItems.Count == 0)
+                {
+                    return new SubtitlePreviewResult
+                    {
+                        Ok = false,
+                        EpisodeId = item.InternalId,
+                        EpisodeLabel = epLabel,
+                        TrackDisplayName = sourceTrack.DisplayName,
+                        Message = "该字幕文件没有可翻译文本条目"
+                    };
+                }
+
+                var sampleCount = Math.Min(maxLines, allItems.Count);
+                var batch = allItems.Take(sampleCount).ToList();
+                var nextCtx = allItems.Skip(sampleCount).Take(3).Select(x => x.Text).ToList();
+
+                var exaContext = string.Empty;
+                var usedExa = false;
+                if (useExa && !string.IsNullOrWhiteSpace(cfg.ExaApiKey))
+                {
+                    var seriesItem = seriesId > 0 ? _libraryManager.GetItemById(seriesId) : null;
+                    exaContext = await _exaClient.SearchContextAsync(
+                        cfg,
+                        seriesName,
+                        seriesItem?.OriginalTitle ?? item.OriginalTitle,
+                        seriesItem?.ProductionYear ?? item.ProductionYear,
+                        epLabel,
+                        ct).ConfigureAwait(false);
+                    usedExa = !string.IsNullOrWhiteSpace(exaContext);
+                }
+
+                var glossaryEntries = seriesId > 0 && _glossaryRepo != null
+                    ? _glossaryRepo.ListEntries(seriesId)
+                    : new List<GlossaryEntry>();
+                var glossaryContext = SeriesGlossaryRepository.FormatPromptBlock(glossaryEntries);
+
+                var batchRes = await _llmClient.TranslateBatchDetailedAsync(
+                    cfg,
+                    batch,
+                    Array.Empty<string>(),
+                    nextCtx,
+                    targetLang,
+                    seriesName,
+                    epLabel,
+                    exaContext,
+                    glossaryContext,
+                    ct).ConfigureAwait(false);
+
+                sw.Stop();
+                _logRepo?.RecordApiUsage(
+                    cfg.SubtitleApiProvider.ToString(),
+                    cfg.SubtitleModelName,
+                    LogResult.Success,
+                    batches: 1,
+                    translatedLines: batchRes.Translations.Count,
+                    promptTokens: batchRes.Usage.PromptTokens,
+                    completionTokens: batchRes.Usage.CompletionTokens,
+                    totalTokens: batchRes.Usage.TotalTokens,
+                    usageEstimated: batchRes.Usage.IsEstimated,
+                    durationMs: sw.ElapsedMilliseconds,
+                    seriesId: seriesId,
+                    episodeId: item.InternalId,
+                    seriesName: seriesName,
+                    episodeLabel: epLabel,
+                    isPreview: true);
+
+                var previewLines = new List<SubtitlePreviewLine>(sampleCount);
+                for (var i = 0; i < sampleCount; i++)
+                {
+                    var id = batch[i].Id;
+                    var orig = i < plainOriginals.Count ? plainOriginals[i] : batch[i].Text;
+                    batchRes.Translations.TryGetValue(id, out var translatedRaw);
+                    var cleanTranslated = StripPreviewPlaceholders(translatedRaw ?? string.Empty);
+                    previewLines.Add(new SubtitlePreviewLine
+                    {
+                        Index = i + 1,
+                        Original = orig.Replace("\r\n", " ").Replace("\n", " / ").Trim(),
+                        Translated = cleanTranslated
+                    });
+                }
+
+                var outFmt = isAss || canConvertToAss ? "ASS" : sourceTrack.Format;
+                return new SubtitlePreviewResult
+                {
+                    Ok = true,
+                    Message = $"试翻完成：{previewLines.Count}/{allItems.Count} 行（耗时 {sw.ElapsedMilliseconds / 1000.0:F1}s）",
+                    EpisodeId = item.InternalId,
+                    EpisodeLabel = epLabel,
+                    TrackDisplayName = sourceTrack.IsExternal ? sourceTrack.FileName : sourceTrack.DisplayName,
+                    Format = sourceTrack.Format,
+                    OutputFormat = outFmt,
+                    TargetLanguage = targetLang,
+                    OutputMode = outputMode.ToString(),
+                    StylePreset = styleOpts.Preset.ToString(),
+                    PrimaryColorHex = styleOpts.PrimaryColorHex,
+                    SecondaryColorHex = styleOpts.SecondaryColorHex,
+                    OutlineColorHex = styleOpts.OutlineColorHex,
+                    ModelName = cfg.SubtitleModelName,
+                    TotalSourceLines = allItems.Count,
+                    PreviewedLines = previewLines.Count,
+                    GlossaryCount = glossaryEntries.Count,
+                    UsedExa = usedExa,
+                    TotalTokens = batchRes.Usage.TotalTokens,
+                    UsageEstimated = batchRes.Usage.IsEstimated,
+                    ElapsedMs = sw.ElapsedMilliseconds,
+                    Lines = previewLines
+                };
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                sw.Stop();
+                return new SubtitlePreviewResult { Ok = false, EpisodeId = item.InternalId, EpisodeLabel = epLabel, Message = "试翻预览已取消" };
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                _logRepo?.RecordApiUsage(
+                    cfg.SubtitleApiProvider.ToString(),
+                    cfg.SubtitleModelName,
+                    LogResult.Failed,
+                    batches: 1,
+                    translatedLines: 0,
+                    promptTokens: 0,
+                    completionTokens: 0,
+                    totalTokens: 0,
+                    usageEstimated: false,
+                    durationMs: sw.ElapsedMilliseconds,
+                    seriesId: seriesId,
+                    episodeId: item.InternalId,
+                    seriesName: seriesName,
+                    episodeLabel: epLabel,
+                    isPreview: true);
+                return new SubtitlePreviewResult
+                {
+                    Ok = false,
+                    EpisodeId = item.InternalId,
+                    EpisodeLabel = epLabel,
+                    Message = $"试翻失败：{ex.Message}"
+                };
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(tempExtractedPath))
+                {
+                    try { if (File.Exists(tempExtractedPath)) File.Delete(tempExtractedPath); } catch { }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Uses the configured LLM to extract recurring character names, places, and signature terms
+        /// from a series' first available subtitle track and merges them into the series glossary.
+        /// </summary>
+        public async Task<GlossaryExtractResult> ExtractSeriesGlossaryAsync(
+            long seriesId,
+            CancellationToken ct,
+            bool saveToRepository = true)
+        {
+            var sw = Stopwatch.StartNew();
+            if (seriesId <= 0 || _libraryManager == null)
+            {
+                return new GlossaryExtractResult { Ok = false, Message = "剧集 ID 无效或媒体库服务未就绪" };
+            }
+
+            var cfg = _configStore?.CloneCurrent() ?? new PluginConfiguration();
+            var seriesItem = _libraryManager.GetItemById(seriesId);
+            var seriesName = seriesItem?.Name ?? $"Series #{seriesId}";
+
+            var eps = _libraryManager.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = new[] { "Episode" },
+                AncestorIds = new[] { seriesId },
+                Recursive = true,
+                IsVirtualItem = false
+            }) ?? Array.Empty<BaseItem>();
+
+            var orderedEps = eps.OfType<Episode>()
+                .OrderBy(e => e.ParentIndexNumber ?? 1)
+                .ThenBy(e => e.IndexNumber ?? 0)
+                .ToList();
+
+            Episode chosenEp = null;
+            ExternalSubtitleTrackInfo chosenTrack = null;
+            foreach (var ep in orderedEps)
+            {
+                var tracks = ListEpisodeExternalSubtitles(ep.InternalId);
+                var tr = SelectSourceTrack(tracks, null, null, cfg.PreferredSourceLanguages, cfg.SubtitleSourcePreference);
+                if (tr != null)
+                {
+                    chosenEp = ep;
+                    chosenTrack = tr;
+                    break;
+                }
+            }
+
+            if (chosenEp == null || chosenTrack == null)
+            {
+                return new GlossaryExtractResult { Ok = false, Message = "该剧集下未找到可供提取术语的文本字幕" };
+            }
+
+            string tempExtractedPath = null;
+            try
+            {
+                var workingPath = chosenTrack.IsExternal
+                    ? chosenTrack.Path
+                    : (tempExtractedPath = await ExtractEmbeddedSubtitleAsync(chosenEp.Path, chosenTrack, ct).ConfigureAwait(false));
+
+                var rawContent = SrtVttSubtitleProcessor.ReadSubtitleFileWithEncoding(workingPath);
+                var isAss = string.Equals(chosenTrack.Format, "ASS", StringComparison.OrdinalIgnoreCase);
+
+                List<string> lines;
+                if (isAss)
+                {
+                    lines = AssSubtitleProcessor.Parse(rawContent).Entries.Select(e => e.OriginalPlainText).ToList();
+                }
+                else
+                {
+                    lines = SrtVttSubtitleProcessor.Parse(workingPath, rawContent).Entries.Select(e => e.OriginalText).ToList();
+                }
+
+                if (lines.Count == 0)
+                {
+                    return new GlossaryExtractResult { Ok = false, Message = "首集字幕无有效文本内容" };
+                }
+
+                // Sample evenly up to 80 lines across the episode to capture intro, mid-episode, and outro names
+                var samplePairs = SampleLinesEvenly(lines, 80)
+                    .Select(l => (Original: l, Translated: string.Empty))
+                    .ToList();
+
+                var (extracted, usage) = await _llmClient.ExtractGlossaryTermsAsync(
+                    cfg,
+                    samplePairs,
+                    cfg.SubtitleTargetLanguage,
+                    seriesName,
+                    ct).ConfigureAwait(false);
+
+                sw.Stop();
+                _logRepo?.RecordApiUsage(
+                    cfg.SubtitleApiProvider.ToString(),
+                    cfg.SubtitleModelName,
+                    LogResult.Success,
+                    batches: 1,
+                    translatedLines: extracted.Count,
+                    promptTokens: usage.PromptTokens,
+                    completionTokens: usage.CompletionTokens,
+                    totalTokens: usage.TotalTokens,
+                    usageEstimated: usage.IsEstimated,
+                    durationMs: sw.ElapsedMilliseconds,
+                    seriesId: seriesId,
+                    episodeId: chosenEp.InternalId,
+                    seriesName: seriesName,
+                    episodeLabel: $"Glossary-Extract S{(chosenEp.ParentIndexNumber ?? 1):D2}E{(chosenEp.IndexNumber ?? 0):D2}",
+                    isPreview: true);
+
+                var added = 0;
+                var merged = extracted;
+                if (saveToRepository && _glossaryRepo != null)
+                {
+                    added = _glossaryRepo.MergeExtractedTerms(seriesId, extracted);
+                    merged = _glossaryRepo.ListEntries(seriesId);
+                }
+
+                return new GlossaryExtractResult
+                {
+                    Ok = true,
+                    Message = extracted.Count > 0
+                        ? $"已提取 {extracted.Count} 条术语（新增 {added} 条，现有共 {merged.Count} 条）"
+                        : "未在首集字幕中识别出需要固定的专有名词",
+                    ExtractedCount = extracted.Count,
+                    AddedCount = added,
+                    TotalTokens = usage.TotalTokens,
+                    ElapsedMs = sw.ElapsedMilliseconds,
+                    ExtractedEntries = extracted,
+                    MergedEntries = merged
+                };
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                return new GlossaryExtractResult
+                {
+                    Ok = false,
+                    ElapsedMs = sw.ElapsedMilliseconds,
+                    Message = $"术语提取失败：{ex.Message}"
+                };
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(tempExtractedPath))
+                {
+                    try { if (File.Exists(tempExtractedPath)) File.Delete(tempExtractedPath); } catch { }
+                }
+            }
+        }
+
+        private static string StripPreviewPlaceholders(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return string.Empty;
+            }
+
+            var cleaned = System.Text.RegularExpressions.Regex.Replace(text, @"⟪T\d+⟫", string.Empty);
+            return cleaned.Replace("⟪NL⟫", " / ").Replace("\r\n", " / ").Replace("\n", " / ").Trim();
+        }
+
+        private static List<string> SampleLinesEvenly(IReadOnlyList<string> lines, int maxSamples)
+        {
+            if (lines.Count <= maxSamples)
+            {
+                return lines.ToList();
+            }
+
+            var result = new List<string>(maxSamples);
+            var step = (lines.Count - 1) / (double)(maxSamples - 1);
+            for (var i = 0; i < maxSamples; i++)
+            {
+                var idx = Math.Clamp((int)Math.Round(i * step), 0, lines.Count - 1);
+                result.Add(lines[idx]);
+            }
+
+            return result;
+        }
+
         private async Task ExecuteEpisodeJobAsync(
             string jobId,
             BaseItem item,
@@ -530,6 +952,14 @@ namespace Lumina.Emby.Subtitle
             string acquiredSourcePath = null;
             string tempExtractedPath = null;
             var acquiredSlot = false;
+            var styleOpts = SubtitleAssStyleOptions.FromConfiguration(cfg);
+            long totalPromptTokens = 0;
+            long totalCompletionTokens = 0;
+            long totalTokensUsed = 0;
+            var anyUsageEstimated = false;
+            var executedBatches = 0;
+            var translatedLineCount = 0;
+            var llmAttempted = false;
             try
             {
                 await _concurrencySem.WaitAsync(ct).ConfigureAwait(false);
@@ -572,9 +1002,17 @@ namespace Lumina.Emby.Subtitle
                 }
                 acquiredSourcePath = sourceKey;
 
+                var isAssSource = string.Equals(sourceTrack.Format, "ASS", StringComparison.OrdinalIgnoreCase);
+                var convertTextToStyledAss = !isAssSource &&
+                                             styleOpts.IsStyled &&
+                                             styleOpts.ConvertSrtToAss &&
+                                             (string.Equals(sourceTrack.Format, "SRT", StringComparison.OrdinalIgnoreCase) ||
+                                              string.Equals(sourceTrack.Format, "VTT", StringComparison.OrdinalIgnoreCase) ||
+                                              string.Equals(sourceTrack.Format, "SBV", StringComparison.OrdinalIgnoreCase));
+
                 var outputPath = sourceTrack.IsExternal
-                    ? SubtitleFormatHelper.BuildTranslatedSubtitlePath(item.Path, sourceTrack.Path, targetLang, outputMode)
-                    : SubtitleFormatHelper.BuildTranslatedSubtitlePathForFormat(item.Path, sourceTrack.Format, targetLang, outputMode);
+                    ? SubtitleFormatHelper.BuildTranslatedSubtitlePath(item.Path, sourceTrack.Path, targetLang, outputMode, forceAssExtension: convertTextToStyledAss)
+                    : SubtitleFormatHelper.BuildTranslatedSubtitlePathForFormat(item.Path, sourceTrack.Format, targetLang, outputMode, forceAssExtension: convertTextToStyledAss);
                 var outputFileName = Path.GetFileName(outputPath);
 
                 _tracker.UpdateJob(jobId, j =>
@@ -614,7 +1052,7 @@ namespace Lumina.Emby.Subtitle
                 });
 
                 var rawContent = SrtVttSubtitleProcessor.ReadSubtitleFileWithEncoding(workingSubtitlePath);
-                var isAss = string.Equals(sourceTrack.Format, "ASS", StringComparison.OrdinalIgnoreCase);
+                var isAss = isAssSource;
 
                 AssDocument assDoc = null;
                 ParsedTextSubtitle textDoc = null;
@@ -643,7 +1081,7 @@ namespace Lumina.Emby.Subtitle
                     return;
                 }
 
-                // Step 2: Optional Exa search for accurate series/character context
+                // Step 2: Optional Exa search + series glossary lookup
                 var exaContext = string.Empty;
                 var usedExa = false;
                 if (useExa && !string.IsNullOrWhiteSpace(cfg.ExaApiKey))
@@ -664,6 +1102,11 @@ namespace Lumina.Emby.Subtitle
                         ct).ConfigureAwait(false);
                     usedExa = !string.IsNullOrWhiteSpace(exaContext);
                 }
+
+                var glossaryEntries = seriesId > 0 && _glossaryRepo != null
+                    ? _glossaryRepo.ListEntries(seriesId)
+                    : new List<GlossaryEntry>();
+                var glossaryContext = SeriesGlossaryRepository.FormatPromptBlock(glossaryEntries);
 
                 // Step 3: Batch LLM translation with rolling context window
                 var batchSize = Math.Clamp(cfg.SubtitleBatchSize, 5, 100);
@@ -704,7 +1147,8 @@ namespace Lumina.Emby.Subtitle
                         j.Stage = $"AI 翻译第 {b + 1}/{totalBatches} 批（已译 {translations.Count}/{translatableItems.Count} 条）";
                     });
 
-                    var batchResult = await _llmClient.TranslateBatchAsync(
+                    llmAttempted = true;
+                    var batchDetailed = await _llmClient.TranslateBatchDetailedAsync(
                         cfg,
                         batch,
                         prevCtx,
@@ -713,12 +1157,27 @@ namespace Lumina.Emby.Subtitle
                         seriesName,
                         epLabel,
                         exaContext,
+                        glossaryContext,
                         ct).ConfigureAwait(false);
 
-                    foreach (var kv in batchResult)
+                    executedBatches++;
+                    if (batchDetailed.Usage != null)
+                    {
+                        totalPromptTokens += batchDetailed.Usage.PromptTokens;
+                        totalCompletionTokens += batchDetailed.Usage.CompletionTokens;
+                        totalTokensUsed += batchDetailed.Usage.TotalTokens;
+                        if (batchDetailed.Usage.IsEstimated)
+                        {
+                            anyUsageEstimated = true;
+                        }
+                    }
+
+                    foreach (var kv in batchDetailed.Translations)
                     {
                         translations[kv.Key] = kv.Value;
                     }
+
+                    translatedLineCount = translations.Count;
 
                     var endPct = 25 + (int)Math.Floor((b + 1) * 65.0 / Math.Max(1, totalBatches));
                     ReportStep(endPct, j =>
@@ -731,15 +1190,70 @@ namespace Lumina.Emby.Subtitle
                     });
                 }
 
+                // Step 3b: Optional automatic glossary extraction for episodes in a series with sparse glossary
+                var autoGlossaryAdded = 0;
+                if (cfg.EnableAutoGlossaryExtraction &&
+                    seriesId > 0 &&
+                    _glossaryRepo != null &&
+                    glossaryEntries.Count < 40 &&
+                    translations.Count >= 5)
+                {
+                    try
+                    {
+                        var pairs = new List<(string Original, string Translated)>();
+                        var sampleIndexes = SampleLineIndices(translatableItems.Count, 60);
+                        foreach (var idx in sampleIndexes)
+                        {
+                            var orig = isAss ? assDoc.Entries[idx].OriginalPlainText : textDoc.Entries[idx].OriginalText;
+                            if (translations.TryGetValue(translatableItems[idx].Id, out var trVal) && !string.IsNullOrWhiteSpace(trVal))
+                            {
+                                pairs.Add((orig, StripPreviewPlaceholders(trVal)));
+                            }
+                        }
+
+                        if (pairs.Count >= 5)
+                        {
+                            var (extractedTerms, extUsage) = await _llmClient.ExtractGlossaryTermsAsync(
+                                cfg, pairs, targetLang, seriesName, ct).ConfigureAwait(false);
+                            if (extUsage != null)
+                            {
+                                totalPromptTokens += extUsage.PromptTokens;
+                                totalCompletionTokens += extUsage.CompletionTokens;
+                                totalTokensUsed += extUsage.TotalTokens;
+                                if (extUsage.IsEstimated) anyUsageEstimated = true;
+                            }
+
+                            if (extractedTerms.Count > 0)
+                            {
+                                autoGlossaryAdded = _glossaryRepo.MergeExtractedTerms(seriesId, extractedTerms);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.Warn($"[Lumina] Non-fatal auto glossary extraction failed for {seriesName}: {ex.Message}");
+                    }
+                }
+
                 // Step 4: Reconstruct subtitle preserving all effects/tags & write UTF-8 file
                 ReportStep(93, j =>
                 {
                     j.Stage = $"写入译文字幕：{outputFileName}";
                 });
 
-                var finalContent = isAss
-                    ? AssSubtitleProcessor.ApplyTranslations(assDoc, translations, outputMode)
-                    : SrtVttSubtitleProcessor.ApplyTranslations(textDoc, translations, outputMode);
+                string finalContent;
+                if (isAss)
+                {
+                    finalContent = AssSubtitleProcessor.ApplyTranslations(assDoc, translations, outputMode, styleOpts);
+                }
+                else if (convertTextToStyledAss && SrtVttSubtitleProcessor.CanExportStyledAss(textDoc))
+                {
+                    finalContent = SrtVttSubtitleProcessor.ExportAsStyledAss(textDoc, translations, outputMode, styleOpts);
+                }
+                else
+                {
+                    finalContent = SrtVttSubtitleProcessor.ApplyTranslations(textDoc, translations, outputMode);
+                }
 
                 SrtVttSubtitleProcessor.WriteSubtitleFileUtf8(outputPath, finalContent);
 
@@ -755,11 +1269,31 @@ namespace Lumina.Emby.Subtitle
                 var modeLabel = outputMode == SubtitleOutputMode.TranslatedOnly ? "仅译文" : "双语";
                 var originTag = sourceTrack.IsExternal ? "外挂" : $"内嵌#{sourceTrack.StreamIndex}";
                 var exaLabel = usedExa ? "+Exa搜索" : string.Empty;
-                var summary = $"[{request.TriggeredBy}] [{originTag} {sourceTrack.Format}/{sourceTrack.LanguageDisplayName}] {(sourceTrack.IsExternal ? sourceTrack.FileName : sourceTrack.DisplayName)} -> {outputFileName}（{modeLabel}/{targetLang}，{cfg.SubtitleApiProvider}:{cfg.SubtitleModelName}{exaLabel}，译文 {translations.Count}/{translatableItems.Count} 条）";
+                var glossaryLabel = glossaryEntries.Count > 0
+                    ? $"+术语({glossaryEntries.Count})"
+                    : (autoGlossaryAdded > 0 ? $"+自动提取术语({autoGlossaryAdded})" : string.Empty);
+                var tokenLabel = totalTokensUsed > 0 ? $"，{(anyUsageEstimated ? "~" : string.Empty)}{totalTokensUsed} tokens" : string.Empty;
+                var summary = $"[{request.TriggeredBy}] [{originTag} {sourceTrack.Format}/{sourceTrack.LanguageDisplayName}] {(sourceTrack.IsExternal ? sourceTrack.FileName : sourceTrack.DisplayName)} -> {outputFileName}（{modeLabel}/{targetLang}，{cfg.SubtitleApiProvider}:{cfg.SubtitleModelName}{exaLabel}{glossaryLabel}，译文 {translations.Count}/{translatableItems.Count} 条{tokenLabel}）";
 
                 _tracker.CompleteJob(jobId, "Completed", $"翻译完成：{outputFileName}", outputFileName);
                 try { onPercentChanged?.Invoke(100); } catch { }
                 _logRepo?.AddLog(LogCategory.Subtitle, LogResult.Success, seriesName, summary, libName, seriesId, item.InternalId, epLabel, sw.ElapsedMilliseconds);
+                _logRepo?.RecordApiUsage(
+                    cfg.SubtitleApiProvider.ToString(),
+                    cfg.SubtitleModelName,
+                    LogResult.Success,
+                    batches: executedBatches,
+                    translatedLines: translatedLineCount,
+                    promptTokens: totalPromptTokens,
+                    completionTokens: totalCompletionTokens,
+                    totalTokens: totalTokensUsed,
+                    usageEstimated: anyUsageEstimated,
+                    durationMs: sw.ElapsedMilliseconds,
+                    seriesId: seriesId,
+                    episodeId: item.InternalId,
+                    seriesName: seriesName,
+                    episodeLabel: epLabel,
+                    isPreview: false);
                 _logger?.Info($"[Lumina.Emby] Subtitle translated: {summary} ({sw.ElapsedMilliseconds}ms)");
                 try { SubtitleCompleted?.Invoke(this, EventArgs.Empty); } catch { }
             }
@@ -775,6 +1309,25 @@ namespace Lumina.Emby.Subtitle
                 var errMsg = $"翻译失败：{ex.Message}";
                 _tracker.CompleteJob(jobId, "Failed", errMsg, errorMessage: ex.Message);
                 _logRepo?.AddLog(LogCategory.Subtitle, LogResult.Failed, seriesName, errMsg, libName, seriesId, item.InternalId, epLabel, sw.ElapsedMilliseconds);
+                if (llmAttempted)
+                {
+                    _logRepo?.RecordApiUsage(
+                        cfg.SubtitleApiProvider.ToString(),
+                        cfg.SubtitleModelName,
+                        LogResult.Failed,
+                        batches: Math.Max(1, executedBatches),
+                        translatedLines: translatedLineCount,
+                        promptTokens: totalPromptTokens,
+                        completionTokens: totalCompletionTokens,
+                        totalTokens: totalTokensUsed,
+                        usageEstimated: anyUsageEstimated,
+                        durationMs: sw.ElapsedMilliseconds,
+                        seriesId: seriesId,
+                        episodeId: item.InternalId,
+                        seriesName: seriesName,
+                        episodeLabel: epLabel,
+                        isPreview: false);
+                }
                 _logger?.ErrorException($"[Lumina.Emby] Subtitle translation failed for {seriesName} {epLabel}.", ex);
             }
             finally
@@ -1173,6 +1726,23 @@ namespace Lumina.Emby.Subtitle
             }
 
             return (libName, item.InternalId, item.Name ?? "未知影片", item.Name ?? string.Empty);
+        }
+
+        private static List<int> SampleLineIndices(int total, int maxSamples)
+        {
+            if (total <= maxSamples)
+            {
+                return Enumerable.Range(0, total).ToList();
+            }
+
+            var list = new List<int>(maxSamples);
+            var step = (total - 1) / (double)(maxSamples - 1);
+            for (var i = 0; i < maxSamples; i++)
+            {
+                list.Add(Math.Clamp((int)Math.Round(i * step), 0, total - 1));
+            }
+
+            return list;
         }
 
         private static HashSet<string> ParseIdSet(string raw)
