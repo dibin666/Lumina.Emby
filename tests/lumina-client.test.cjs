@@ -759,6 +759,44 @@ function browserSuite() {
             select.blur();
             await until(() => document.getElementById("lumina-subtitle-active").textContent.includes("写入译文字幕"));
         });
+        await step("ge-itemlist rows stay full-width left-aligned with compact pill buttons in native dashboard", async () => {
+            reset();
+            document.body.innerHTML = `<div class="page"><div class="scrollFrameY" style="overflow-y:auto"><div class="scrollSlider"><div class="tabContent">
+              <h2 class="mainSubTitle">仪表盘</h2>
+              <form class="genericEditForm"><div class="genericEditContainer">
+                <div class="buttonGroup">
+                  <button type="button" data-data1="StartIntroDetection">开始探测</button>
+                  <button type="button" data-data1="StopIntroDetection">停止探测</button>
+                </div>
+                <div class="paperList ge-itemlist" id="SeriesProgressList" style="width:1000px">
+                  <div class="listItem ge-itemlist-listitem" style="flex-direction:column">
+                    <div class="ge-itemlist-listitem-listitemcontent listItem-inner">
+                      <div class="listItemImageContainer ge-itemlist-listitem-imagecontainer"><i>tv</i></div>
+                      <div class="listItemBody ge-listitembody">
+                        <div class="listItemBodyText listItemBodyText-primary">CLAMP学园侦探团 <span class="ge-listitem-tag">100%</span></div>
+                        <div class="listItemBodyText listItemBodyText-secondary">已解析 26/26 · 片头 26 / 片尾 26 · 外挂字幕 26 · 已译 0</div>
+                        <div class="ge-progress" style="height:18px">100%</div>
+                      </div>
+                      <button type="button" class="raised raised-mini emby-button button1" data-data1="OpenSeriesDetails:11"><span>单集详情</span></button>
+                      <button type="button" class="raised raised-mini emby-button button2" data-data1="TranslateSeries:11"><span>翻译全剧</span></button>
+                      <div class="checkboxContainer ge-itemlist-listitem-togglecontainer"><label><input type="checkbox" class="emby-list-toggle"><div class="ge-togglelabel">自动翻译：关</div></label></div>
+                    </div>
+                  </div>
+                </div>
+              </div></form>
+            </div></div></div></div>`;
+            T.detectPages();
+            const row = document.querySelector("#SeriesProgressList .ge-itemlist-listitem");
+            const inner = row.querySelector(".listItem-inner");
+            const b1 = row.querySelector(".button1");
+            const rowRect = row.getBoundingClientRect();
+            const innerRect = inner.getBoundingClientRect();
+            const b1Rect = b1.getBoundingClientRect();
+            check(window.getComputedStyle(row).alignItems === "stretch", "ge-itemlist-listitem must use align-items:stretch, got " + window.getComputedStyle(row).alignItems);
+            check(innerRect.width > rowRect.width * 0.9, `listItem-inner collapsed/centered: inner=${innerRect.width}, row=${rowRect.width}`);
+            check(Math.abs(innerRect.left - rowRect.left) <= 24, `listItem-inner must be left-aligned: innerLeft=${innerRect.left}, rowLeft=${rowRect.left}`);
+            check(b1Rect.height <= 42 && b1Rect.height < innerRect.height - 8, `listItem button stretched vertically: btnH=${b1Rect.height}, innerH=${innerRect.height}`);
+        });
         T.reset();
         const output = document.createElement("pre");
         output.id = "lumina-test-result";
@@ -807,7 +845,7 @@ test("Lumina client browser regressions", async (t) => {
         const match = output.match(/<pre id="lumina-test-result">([\s\S]*?)<\/pre>/);
         assert.ok(match, "Chromium did not produce test results");
         const results = JSON.parse(match[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
-        assert.equal(results.length, 13, "browser suite did not finish all tests");
+        assert.equal(results.length, 14, "browser suite did not finish all tests");
         for (const result of results) await t.test(result.name, () => assert.ok(result.ok, result.error));
     } finally {
         fs.rmSync(directory, { recursive: true, force: true });

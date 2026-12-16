@@ -179,6 +179,11 @@ namespace Lumina.Emby.UI
 
                 switch (commandId)
                 {
+                    case "OpenUpdateDialog":
+                    case "OpenUpdateSettings":
+                        // Idempotent guard for rapid double-clicks while this dialog is already active.
+                        return Task.FromResult<IPluginUIView>(this);
+
                     case "CheckUpdateInDialog":
                         if (svc == null)
                         {

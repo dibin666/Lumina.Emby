@@ -12,6 +12,7 @@ using MediaBrowser.Controller.Net;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Controller.Providers;
+using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Logging;
 using Lumina.Emby.Api;
 using Lumina.Emby.Common;
@@ -19,6 +20,7 @@ using Lumina.Emby.Configuration;
 using Lumina.Emby.IntroSkip;
 using Lumina.Emby.Search;
 using Lumina.Emby.Subtitle;
+using Lumina.Emby.UI;
 using Lumina.Emby.Web;
 
 namespace Lumina.Emby
@@ -34,6 +36,8 @@ namespace Lumina.Emby
         private readonly IProviderManager _providerManager;
         private readonly IMediaSourceManager _mediaSourceManager;
         private readonly IHttpResultFactory _httpResultFactory;
+        private readonly ISessionManager _sessionManager;
+        private readonly IAuthorizationContext _authorizationContext;
         private readonly IFfmpegManager _ffmpegManager;
         private readonly IMediaEncoder _mediaEncoder;
         private readonly ILogger _logger;
@@ -48,6 +52,7 @@ namespace Lumina.Emby
         private SubtitleTranslationService _subtitleService;
         private SubtitleNamePatcher _subtitleNamePatcher;
         private WebClientInjectionPatcher _webInjectionPatcher;
+        private GenericUiSessionPatcher _genericUiSessionPatcher;
         private PluginUpdateService _updateService;
         private CancellationTokenSource _startupCts;
 
@@ -61,6 +66,8 @@ namespace Lumina.Emby
             IProviderManager providerManager,
             IMediaSourceManager mediaSourceManager,
             IHttpResultFactory httpResultFactory,
+            ISessionManager sessionManager,
+            IAuthorizationContext authorizationContext,
             IFfmpegManager ffmpegManager,
             IMediaEncoder mediaEncoder,
             ILogManager logManager)
@@ -74,6 +81,8 @@ namespace Lumina.Emby
             _providerManager = providerManager;
             _mediaSourceManager = mediaSourceManager;
             _httpResultFactory = httpResultFactory;
+            _sessionManager = sessionManager;
+            _authorizationContext = authorizationContext;
             _ffmpegManager = ffmpegManager;
             _mediaEncoder = mediaEncoder;
             _logger = logManager.GetLogger("Lumina");
@@ -122,6 +131,7 @@ namespace Lumina.Emby
                     ffmpegPath);
                 _subtitleNamePatcher = new SubtitleNamePatcher(_mediaSourceManager, _logger);
                 _webInjectionPatcher = new WebClientInjectionPatcher(_httpResultFactory, _logger);
+                _genericUiSessionPatcher = new GenericUiSessionPatcher(_sessionManager, _authorizationContext, _logger);
 
                 if (plugin != null)
                 {
@@ -499,6 +509,7 @@ namespace Lumina.Emby
 
             _startupCts?.Dispose();
             _updateService?.Dispose();
+            _genericUiSessionPatcher?.Dispose();
             _webInjectionPatcher?.Dispose();
             _subtitleNamePatcher?.Dispose();
             _subtitleService?.Dispose();

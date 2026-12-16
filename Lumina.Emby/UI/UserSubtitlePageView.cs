@@ -187,6 +187,10 @@ namespace Lumina.Emby.UI
                 case "UserSubRefresh":
                     break;
 
+                case "DialogCancel":
+                    // Idempotent guard if a user double-clicks the close button while a child dialog is closing.
+                    return Task.FromResult<IPluginUIView>(this);
+
                 default:
                     return Task.FromResult<IPluginUIView>(null);
             }

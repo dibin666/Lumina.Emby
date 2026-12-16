@@ -19,7 +19,10 @@ namespace Lumina.Emby.UI
         protected PluginDialogViewBase(string pluginId)
         {
             PluginId = pluginId;
+            OwnerDeviceId = GenericUiSessionContext.CurrentRequestDeviceId;
         }
+
+        internal string OwnerDeviceId { get; set; }
 
         public string PluginId { get; }
         public virtual string Caption => "Lumina";
@@ -64,7 +67,10 @@ namespace Lumina.Emby.UI
         {
             try
             {
-                UIViewInfoChanged?.Invoke(this, new GenericEventArgs<IPluginUIView>(this));
+                using (GenericUiSessionContext.PushBroadcastDevice(OwnerDeviceId))
+                {
+                    UIViewInfoChanged?.Invoke(this, new GenericEventArgs<IPluginUIView>(this));
+                }
             }
             catch
             {
@@ -74,6 +80,7 @@ namespace Lumina.Emby.UI
 
         public virtual void Dispose()
         {
+            UIViewInfoChanged = null;
         }
     }
 }

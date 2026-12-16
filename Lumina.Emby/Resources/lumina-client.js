@@ -1667,8 +1667,14 @@
 }
 .lumina-native-shell .paperList .listItem.listItem-withContentWrapper,
 .lumina-native-shell .genericList .listItem.listItem-withContentWrapper,
+.lumina-native-shell .paperList .listItem.ge-itemlist-listitem,
+.lumina-native-shell .genericList .listItem.ge-itemlist-listitem,
 .lumina-native-shell .paperList .listItem:has(> .listItem-content),
-.lumina-native-shell .genericList .listItem:has(> .listItem-content){
+.lumina-native-shell .genericList .listItem:has(> .listItem-content),
+.lumina-native-shell .paperList .listItem:has(> .listItem-inner),
+.lumina-native-shell .genericList .listItem:has(> .listItem-inner),
+.lumina-native-shell .paperList .listItem:has(> .ge-itemlist-listitem-listitemcontent),
+.lumina-native-shell .genericList .listItem:has(> .ge-itemlist-listitem-listitemcontent){
   flex-direction:column!important;
   align-items:stretch!important;
   gap:6px!important;
@@ -1708,17 +1714,32 @@
   border-bottom:none!important;
   background:transparent!important;
 }
-.lumina-native-shell .listItem-content{
+.lumina-native-shell .listItem-content,
+.lumina-native-shell .listItem-inner,
+.lumina-native-shell .ge-itemlist-listitem-listitemcontent{
   display:flex!important;
   align-items:center!important;
-  gap:8px 12px!important;
+  gap:10px 12px!important;
   width:100%!important;
   min-width:0!important;
+  box-sizing:border-box!important;
+  overflow:visible!important;
+}
+.lumina-native-shell .ge-itemlist-listitem-imagecontainer{
+  align-self:flex-start!important;
+  margin-top:2px!important;
+  margin-inline:0!important;
+  flex-shrink:0!important;
 }
 .lumina-native-shell .listItemBody{
   flex:1 1 280px!important;
   min-width:0!important;
   padding:0!important;
+}
+.lumina-native-shell .ge-progress{
+  width:100%;
+  margin-top:4px;
+  gap:8px;
 }
 .lumina-native-shell .listItemBodyText{
   line-height:1.42!important;
@@ -1747,24 +1768,53 @@
   flex-shrink:0!important;
   font-variant-numeric:tabular-nums!important;
 }
+.lumina-native-shell .ge-listitem-tag{
+  display:inline-flex!important;
+  align-items:center!important;
+  padding:1px 7px!important;
+  border-radius:999px!important;
+  font-size:11.5px!important;
+  font-weight:600!important;
+  line-height:1.35!important;
+  white-space:nowrap!important;
+  vertical-align:middle!important;
+  font-variant-numeric:tabular-nums!important;
+}
 .lumina-native-shell .listItem :where(button,.listItemButton,.emby-toggle-label,.toggleContainer){
   flex-shrink:0!important;
   white-space:nowrap!important;
   margin:0!important;
+  align-self:center!important;
 }
-.lumina-native-shell .listItem .checkboxContainer{
+.lumina-native-shell .listItem .checkboxContainer,
+.lumina-native-shell .listItem .ge-itemlist-listitem-togglecontainer{
   width:auto!important;
   flex:0 0 auto!important;
+  margin:0 0 0 2px!important;
+  align-self:center!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  white-space:nowrap!important;
+}
+.lumina-native-shell .listItem .ge-itemlist-listitem-togglecontainer label{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:4px;
   margin:0!important;
+  width:auto!important;
 }
 .lumina-native-shell .listItem button:not(.paper-icon-button-light){
-  min-height:32px;
-  padding:4px 11px;
-  border-radius:6px;
-  font-size:12.5px;
-  display:inline-flex;
-  align-items:center;
-  gap:5px;
+  height:auto!important;
+  min-height:32px!important;
+  padding:5px 12px!important;
+  border-radius:999px!important;
+  font-size:12.5px!important;
+  line-height:1.25!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  align-self:center!important;
 }
 .lumina-native-shell .listItem :where(.listItemAside,.listItemActions,.listItemButtons){
   display:inline-flex!important;
@@ -1778,9 +1828,13 @@
 .lumina-native-shell[data-lm-w="sm"] .paperList .listItem,
 .lumina-native-shell[data-lm-w="sm"] .genericList .listItem,
 .lumina-native-shell[data-lm-w="sm"] .listItem-content,
+.lumina-native-shell[data-lm-w="sm"] .listItem-inner,
+.lumina-native-shell[data-lm-w="sm"] .ge-itemlist-listitem-listitemcontent,
 .lumina-native-shell[data-lm-w="xs"] .paperList .listItem,
 .lumina-native-shell[data-lm-w="xs"] .genericList .listItem,
-.lumina-native-shell[data-lm-w="xs"] .listItem-content{
+.lumina-native-shell[data-lm-w="xs"] .listItem-content,
+.lumina-native-shell[data-lm-w="xs"] .listItem-inner,
+.lumina-native-shell[data-lm-w="xs"] .ge-itemlist-listitem-listitemcontent{
   flex-wrap:wrap!important;
 }
 .lumina-native-shell[data-lm-w="sm"] .listItemBody,

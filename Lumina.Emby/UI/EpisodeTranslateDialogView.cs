@@ -86,6 +86,19 @@ namespace Lumina.Emby.UI
 
         public override Task<IPluginUIView> RunCommand(string itemId, string commandId, string data)
         {
+            if (!string.IsNullOrWhiteSpace(commandId) &&
+                (commandId.StartsWith("OpenEpisodeTranslate", StringComparison.Ordinal) ||
+                 commandId.StartsWith("UserSubOpenEpisode", StringComparison.Ordinal)))
+            {
+                if (TryParseMatchingEpisodeId(commandId, data, itemId, out var requestedId) && requestedId == _episodeId)
+                {
+                    // Idempotent guard for rapid double-clicks while this episode dialog is already active.
+                    return Task.FromResult<IPluginUIView>(this);
+                }
+
+                return Task.FromResult<IPluginUIView>(null);
+            }
+
             if (!string.Equals(commandId, "FilterEpisodeSubLang", StringComparison.Ordinal))
             {
                 return Task.FromResult<IPluginUIView>(null);
@@ -118,6 +131,35 @@ namespace Lumina.Emby.UI
                 PopulateOptions(posted, _snapshot, lang, autoSelectDefaultTrack: false);
                 return Task.FromResult<IPluginUIView>(this);
             }
+        }
+
+        private static bool TryParseMatchingEpisodeId(string commandId, string data, string itemId, out long episodeId)
+        {
+            episodeId = 0;
+            if (!string.IsNullOrWhiteSpace(commandId))
+            {
+                var sep = commandId.IndexOf(':');
+                if (sep >= 0 && sep + 1 < commandId.Length &&
+                    long.TryParse(commandId.Substring(sep + 1).Trim(), out var fromCmd) && fromCmd > 0)
+                {
+                    episodeId = fromCmd;
+                    return true;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(data) && long.TryParse(data.Trim().Trim('"'), out var fromData) && fromData > 0)
+            {
+                episodeId = fromData;
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(itemId) && long.TryParse(itemId.Trim().Trim('"'), out var fromItem) && fromItem > 0)
+            {
+                episodeId = fromItem;
+                return true;
+            }
+
+            return false;
         }
 
         public override Task OnOkCommand(string providerId, string commandId, string data)

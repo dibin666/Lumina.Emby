@@ -56,7 +56,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Audit regression guards: layout order, VisibleCondition, virtual User, dialog disposal, folder access, cache invalidation race, feedback levels and elapsed format", TestAuditBlockerAndPolishFixes),
     ("Plugin rename checks (Plugin.Name, page/dialog captions, task categories, PluginGuid) and legacy data folder migration", TestRenameAndLegacyDataMigration),
     ("PluginUpdateService offline mock HTTP: version compare, proxy fallback, validation rejects, install + backup + restart, auto-install, UpToDate and 12h task", TestPluginUpdateServiceOffline),
-    ("DashboardPageView update UI integration & PluginUpdateDialogView lifecycle, validation, disposal and parent OnDialogResult", TestDashboardAndPluginUpdateDialogView)
+    ("DashboardPageView update UI integration & PluginUpdateDialogView lifecycle, validation, disposal and parent OnDialogResult", TestDashboardAndPluginUpdateDialogView),
+    ("GenericUI session isolation guards: nested dialog Cancel preservation, idempotent double-click/close commands, PageId filter and OwnerDeviceId propagation", TestGenericUiSessionAndDialogLifecycleGuards)
 };
 var failures = 0;
 foreach (var (name, run) in tests)
@@ -1926,6 +1927,100 @@ static async Task TestDashboardAndPluginUpdateDialogView()
     finally
     {
         if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+    }
+}
+
+static async Task TestGenericUiSessionAndDialogLifecycleGuards()
+{
+    using var fx = new NativeUiFixture(blockLibraryScan: false);
+    DashboardDataService.InvalidateDashboardCache();
+    DashboardDataService.RefreshDashboardCacheInBackground(fx.Plugin);
+    await WaitUntil(() => DashboardDataService.GetDashboardOverviewImmediate(plugin: fx.Plugin).IsCacheReady);
+
+    // 1. GenericUiSessionPatcher.IsLuminaPageId matches Lumina PageIds only
+    Check(GenericUiSessionPatcher.IsLuminaPageId("7e3c91:LuminaEmby"), "Expected Lumina dashboard PageId match");
+    Check(GenericUiSessionPatcher.IsLuminaPageId("7e3c91:LuminaEmbyUserSubtitle"), "Expected Lumina user subtitle PageId match");
+    Check(!GenericUiSessionPatcher.IsLuminaPageId("abcdef:OtherPlugin"), "Unrelated plugin PageId must not match");
+    Check(!GenericUiSessionPatcher.IsLuminaPageId("dashboard"), "Built-in page must not match");
+    Check(!GenericUiSessionPatcher.IsLuminaPageId(""), "Empty PageId must not match");
+
+    // 2. OwnerDeviceId propagates from GenericUiSessionContext into pages and child dialogs
+    var ctxType = typeof(GenericUiSessionPatcher).Assembly.GetType("Lumina.Emby.UI.GenericUiSessionContext")!;
+    var pushReqDevice = ctxType.GetMethod("PushRequestDevice", BindingFlags.Public | BindingFlags.Static)!;
+    string? GetOwnerDeviceId(object viewObj) =>
+        viewObj.GetType().GetProperty("OwnerDeviceId", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(viewObj) as string;
+
+    using ((IDisposable)pushReqDevice.Invoke(null, new object[] { "emby-beta-dev-1" })!)
+    {
+        using var dash = new DashboardPageView(fx.Plugin) { User = fx.AdminUserDto };
+        Check(GetOwnerDeviceId(dash) == "emby-beta-dev-1", $"DashboardPageView OwnerDeviceId mismatch: '{GetOwnerDeviceId(dash)}'");
+
+        // Idempotent double-close guard on DashboardPageView
+        Check(await dash.RunCommand("", "DialogCancel", "") == dash,
+            "DashboardPageView must treat duplicate DialogCancel idempotently");
+
+        // Open SeriesEpisodesDialogView -> inherits OwnerDeviceId + idempotent double-click guard
+        var serView = await dash.RunCommand("", "OpenSeriesDetails:11", "");
+        Check(serView is SeriesEpisodesDialogView, "Expected SeriesEpisodesDialogView");
+        var serDlg = (SeriesEpisodesDialogView)serView!;
+        Check(GetOwnerDeviceId(serDlg) == "emby-beta-dev-1", $"SeriesEpisodesDialogView OwnerDeviceId mismatch: '{GetOwnerDeviceId(serDlg)}'");
+        Check(await serDlg.RunCommand("", "OpenSeriesDetails:11", "") == serDlg,
+            "SeriesEpisodesDialogView must treat duplicate OpenSeriesDetails for same series idempotently");
+        Check(await serDlg.RunCommand("", "OpenSeriesDetails:999", "") == null,
+            "SeriesEpisodesDialogView must not swallow OpenSeriesDetails for a different series");
+
+        // 3. CRITICAL: Opening nested EpisodeTranslateDialogView triggers Emby's Cancel() on parent SeriesEpisodesDialogView.
+        //    Cancel() must NOT dispose parent while transitioning to child dialog; OnDialogResult must still refresh parent!
+        var epView = await serDlg.RunCommand("", "OpenEpisodeTranslate:101", "");
+        Check(epView is EpisodeTranslateDialogView, "Expected EpisodeTranslateDialogView");
+        var epDlg = (EpisodeTranslateDialogView)epView!;
+        Check(GetOwnerDeviceId(epDlg) == "emby-beta-dev-1", $"EpisodeTranslateDialogView OwnerDeviceId mismatch: '{GetOwnerDeviceId(epDlg)}'");
+
+        // Idempotent double-click guard on EpisodeTranslateDialogView
+        Check(await epDlg.RunCommand("", "OpenEpisodeTranslate:101", "") == epDlg,
+            "EpisodeTranslateDialogView must treat duplicate OpenEpisodeTranslate for same episode idempotently");
+        Check(await epDlg.RunCommand("", "OpenEpisodeTranslate:999", "") == null,
+            "EpisodeTranslateDialogView must not swallow OpenEpisodeTranslate for a different episode");
+
+        // Simulate Emby PageControllerHostBase.SetcurrentView calling Cancel() on parent before switching to child
+        await serDlg.Cancel();
+
+        // Simulate returning from child dialog -> OnDialogResult must still run & refresh parent (not dropped as disposed!)
+        var parentRefreshCount = 0;
+        serDlg.UIViewInfoChanged += (_, _) => parentRefreshCount++;
+        serDlg.OnDialogResult(null, completedOk: true, data: "翻译任务已提交");
+        Check(parentRefreshCount == 1 && serDlg.HasMutated && serDlg.LastFeedbackMessage == "翻译任务已提交",
+            $"Parent SeriesEpisodesDialogView was wrongly disposed on child transition (refreshes={parentRefreshCount}, mutated={serDlg.HasMutated}, fb='{serDlg.LastFeedbackMessage}')");
+
+        // Subsequent RefreshSeriesDialog on parent must still update content (not blocked by _disposed)
+        Check(await serDlg.RunCommand("", "RefreshSeriesDialog", "") == serDlg,
+            "SeriesEpisodesDialogView must remain responsive after returning from child dialog");
+        var serOptsAfterRefresh = (SeriesEpisodesDialogOptions)serDlg.ContentData;
+        Check(serOptsAfterRefresh.HasFeedback && serOptsAfterRefresh.FeedbackStatus.StatusText.Contains("已刷新"),
+            "SeriesEpisodesDialogView did not refresh options after returning from child dialog");
+
+        // Final OnCancelCommand DOES dispose parent cleanly
+        await serDlg.OnCancelCommand();
+        var afterCloseRefreshes = parentRefreshCount;
+        serDlg.OnDialogResult(null, completedOk: true, data: "ignored");
+        Check(parentRefreshCount == afterCloseRefreshes, "Disposed SeriesEpisodesDialogView after OnCancelCommand must stop refreshing");
+
+        // 4. PluginUpdateDialogView idempotent double-click guard
+        var updView = await dash.RunCommand("", "OpenUpdateSettings", "");
+        Check(updView is PluginUpdateDialogView, "Expected PluginUpdateDialogView");
+        var updDlg = (PluginUpdateDialogView)updView!;
+        Check(GetOwnerDeviceId(updDlg) == "emby-beta-dev-1", $"PluginUpdateDialogView OwnerDeviceId mismatch: '{GetOwnerDeviceId(updDlg)}'");
+        Check(await updDlg.RunCommand("", "OpenUpdateDialog", "") == updDlg,
+            "PluginUpdateDialogView must treat duplicate OpenUpdateDialog idempotently");
+        Check(await updDlg.RunCommand("", "OpenUpdateSettings", "") == updDlg,
+            "PluginUpdateDialogView must treat duplicate OpenUpdateSettings idempotently");
+        await updDlg.OnCancelCommand();
+
+        // 5. UserSubtitlePageView idempotent DialogCancel guard
+        using var userSubView = new UserSubtitlePageView(fx.Plugin, fx.AdminUserDto);
+        Check(GetOwnerDeviceId(userSubView) == "emby-beta-dev-1", $"UserSubtitlePageView OwnerDeviceId mismatch: '{GetOwnerDeviceId(userSubView)}'");
+        Check(await userSubView.RunCommand("", "DialogCancel", "") == userSubView,
+            "UserSubtitlePageView must treat duplicate DialogCancel idempotently");
     }
 }
 

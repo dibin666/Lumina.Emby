@@ -36,6 +36,7 @@ namespace Lumina.Emby.UI
         private string _feedbackMessage = string.Empty;
         private ItemStatus _feedbackLevel = ItemStatus.None;
         private bool _hadActiveJobInSeries;
+        private int _awaitingChildDialog;
         private int _disposed;
 
         public long SeriesId => _seriesId;
@@ -147,6 +148,20 @@ namespace Lumina.Emby.UI
                 return Task.FromResult<IPluginUIView>(null);
             }
 
+            if (commandId.StartsWith("OpenSeriesDetails", StringComparison.Ordinal) ||
+                commandId.StartsWith("ToggleSeriesExpand", StringComparison.Ordinal) ||
+                commandId.StartsWith("UserSubOpenSeries", StringComparison.Ordinal))
+            {
+                var requestedSid = ParseTrailingId(commandId, data, itemId);
+                if (requestedSid == _seriesId)
+                {
+                    // Idempotent guard for rapid double-clicks while this series dialog is already active.
+                    return Task.FromResult<IPluginUIView>(this);
+                }
+
+                return Task.FromResult<IPluginUIView>(null);
+            }
+
             if (commandId.StartsWith("OpenEpisodeTranslate", StringComparison.Ordinal))
             {
                 EnsureSubtitlePermission(lang);
@@ -161,7 +176,9 @@ namespace Lumina.Emby.UI
                     throw new EmbyUserException(NativeUiLocalization.T("seriesDlg.folderDenied", lang), null);
                 }
 
-                return Task.FromResult<IPluginUIView>(new EpisodeTranslateDialogView(_plugin, epId, User));
+                var childDialog = new EpisodeTranslateDialogView(_plugin, epId, User);
+                Interlocked.Exchange(ref _awaitingChildDialog, 1);
+                return Task.FromResult<IPluginUIView>(childDialog);
             }
 
             switch (commandId)
@@ -264,6 +281,7 @@ namespace Lumina.Emby.UI
 
         public override void OnDialogResult(IPluginUIView dialogView, bool completedOk, object data)
         {
+            Interlocked.Exchange(ref _awaitingChildDialog, 0);
             try
             {
                 if (Volatile.Read(ref _disposed) != 0)
@@ -327,12 +345,21 @@ namespace Lumina.Emby.UI
 
         public override Task OnCancelCommand()
         {
+            Interlocked.Exchange(ref _awaitingChildDialog, 0);
             Dispose();
             return base.OnCancelCommand();
         }
 
         public override Task Cancel()
         {
+            // Emby calls Cancel() on the active dialog right before pushing a nested child dialog
+            // (e.g. SeriesEpisodesDialogView -> EpisodeTranslateDialogView). Do not dispose during
+            // that transition so OnDialogResult and live progress updates remain active when returning.
+            if (Volatile.Read(ref _awaitingChildDialog) != 0)
+            {
+                return base.Cancel();
+            }
+
             Dispose();
             return base.Cancel();
         }

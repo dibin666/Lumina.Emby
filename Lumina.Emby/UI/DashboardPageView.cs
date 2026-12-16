@@ -635,6 +635,10 @@ namespace Lumina.Emby.UI
                 case "OpenUpdateSettings":
                     return Task.FromResult<IPluginUIView>(new PluginUpdateDialogView(_plugin, User));
 
+                case "DialogCancel":
+                    // Idempotent guard if a user double-clicks the close button while a child dialog is closing.
+                    return Task.FromResult<IPluginUIView>(this);
+
                 case "CheckPluginUpdate":
                 {
                     var svc = _plugin.UpdateService;

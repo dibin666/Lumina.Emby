@@ -23,7 +23,7 @@ namespace Lumina.Emby.Web
     {
         private const string HarmonyId = "Lumina.Emby.WebClientInjection";
         private const string ClientScriptPath = "/LuminaEmby/Web/client.js";
-        private const string InjectScriptTag = "<script src=\"/LuminaEmby/Web/client.js?v=1.6.1\" defer></script>";
+        private const string InjectScriptTag = "<script src=\"/LuminaEmby/Web/client.js?v=1.6.2\" defer></script>";
 
         private static readonly Guid CacheKeySalt = new Guid("7E4F3A91-C82D-4B65-A120-9F5E3B8C1400");
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
