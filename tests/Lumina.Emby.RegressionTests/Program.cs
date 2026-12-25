@@ -61,7 +61,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Feature 2: ASS bilingual style templates, sign preservation, SRT-to-ASS export, dry-run preview and EpisodeTranslateDialog/SubtitleSettings preview UI", TestAssStyleTemplatesAndDryRunPreview),
     ("Feature 3: Series glossary repository, prompt injection, AI extraction, manual edit protection and SeriesGlossaryDialogView workflow", TestSeriesGlossaryWorkflowAndDialog),
     ("Feature 5: Episode intro/outro manual timestamp parsing, validation, save/clear, non-admin guard and EpisodeIntroEditDialogView workflow", TestEpisodeIntroManualEditAndDialog),
-    ("Feature 7: Multi-provider token usage extraction, 7-day/cumulative/per-model API usage stats, Dashboard 2-up cards and REST API permissions", TestApiUsageAnalyticsAndDashboardCards)
+    ("Feature 7: Multi-provider token usage extraction, 7-day/cumulative/per-model API usage stats, Dashboard 2-up cards and REST API permissions", TestApiUsageAnalyticsAndDashboardCards),
+    ("Bugfix: IntroSkip skips existing episodes without duplicate logs or source overwrite, search UpsertBatch deduplicates unchanged items, and SubtitleNamePatcher patches safely", TestIntroSkipDeduplicationAndPatcherGuards)
 };
 var failures = 0;
 foreach (var (name, run) in tests)
@@ -2453,6 +2454,213 @@ static async Task TestApiUsageAnalyticsAndDashboardCards()
     Check(adminUsage != null && adminUsage.RecentDays == 7, "Admin /LuminaEmby/Subtitles/Usage must succeed");
 }
 
+static async Task TestIntroSkipDeduplicationAndPatcherGuards()
+{
+    InMemorySqliteShim.EnsureRegistered();
+    using var lang = LuminaLocalization.UseLanguage(LuminaLanguage.ZhCn);
+
+    var tempDir = Path.Combine(Path.GetTempPath(), "lumina-intro-dedup-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tempDir);
+    try
+    {
+        var ep1Path = Path.Combine(tempDir, "ep01.mkv");
+        var ep2Path = Path.Combine(tempDir, "ep02.mkv");
+        var ep3Path = Path.Combine(tempDir, "ep03.mkv");
+        File.WriteAllText(ep1Path, "video1");
+        File.WriteAllText(ep2Path, "video2");
+        File.WriteAllText(ep3Path, "video3");
+
+        var ep1 = new Episode
+        {
+            InternalId = 201,
+            SeriesId = 20,
+            SeriesName = "美妙旋律",
+            Name = "第 1 集",
+            ParentIndexNumber = 3,
+            IndexNumber = 1,
+            Path = ep1Path,
+            RunTimeTicks = TimeSpan.FromMinutes(24).Ticks
+        };
+        var ep2 = new Episode
+        {
+            InternalId = 202,
+            SeriesId = 20,
+            SeriesName = "美妙旋律",
+            Name = "第 2 集",
+            ParentIndexNumber = 3,
+            IndexNumber = 2,
+            Path = ep2Path,
+            RunTimeTicks = TimeSpan.FromMinutes(24).Ticks
+        };
+        var ep3 = new Episode
+        {
+            InternalId = 203,
+            SeriesId = 20,
+            SeriesName = "美妙旋律",
+            Name = "第 3 集",
+            ParentIndexNumber = 3,
+            IndexNumber = 3,
+            Path = ep3Path,
+            RunTimeTicks = TimeSpan.FromMinutes(24).Ticks
+        };
+
+        var episodes = new List<BaseItem> { ep1, ep2 };
+        var libFolder = new Folder { InternalId = 9001, Name = "完结动画" };
+        var lm = StubProxy.Create<ILibraryManager>((m, args) => m.Name switch
+        {
+            "GetItemList" => episodes.ToArray(),
+            "GetItemById" => episodes.FirstOrDefault(e => e.InternalId == Convert.ToInt64(args![0])),
+            "GetVirtualFolders" => new List<VirtualFolderInfo> { new() { ItemId = "9001", Name = "完结动画" } },
+            "GetCollectionFolders" => new[] { libFolder },
+            _ => StubProxy.EmptyReturn(m.ReturnType)
+        });
+
+        var chapterStore = new Dictionary<long, List<ChapterInfo>>
+        {
+            [201] = new()
+            {
+                new ChapterInfo { Name = "Intro", MarkerType = MarkerType.IntroStart, StartPositionTicks = TimeSpan.FromSeconds(30).Ticks },
+                new ChapterInfo { Name = "Intro End", MarkerType = MarkerType.IntroEnd, StartPositionTicks = TimeSpan.FromSeconds(120).Ticks },
+                new ChapterInfo { Name = "Credits", MarkerType = MarkerType.CreditsStart, StartPositionTicks = TimeSpan.FromSeconds(1174).Ticks }
+            },
+            [202] = new()
+            {
+                new ChapterInfo { Name = "Intro", MarkerType = MarkerType.IntroStart, StartPositionTicks = TimeSpan.FromSeconds(45).Ticks },
+                new ChapterInfo { Name = "Intro End", MarkerType = MarkerType.IntroEnd, StartPositionTicks = TimeSpan.FromSeconds(135).Ticks },
+                new ChapterInfo { Name = "Credits", MarkerType = MarkerType.CreditsStart, StartPositionTicks = TimeSpan.FromSeconds(1174).Ticks }
+            }
+        };
+
+        var saveChaptersCalls = 0;
+        var itemRepo = StubProxy.Create<IItemRepository>((m, args) =>
+        {
+            if (m.Name == "GetChapters" && args![0] is BaseItem bi)
+                return chapterStore.TryGetValue(bi.InternalId, out var ch) ? new List<ChapterInfo>(ch) : new List<ChapterInfo>();
+            if (m.Name == "SaveChapters" && args![0] is long id && args[2] is List<ChapterInfo> saved)
+            {
+                saveChaptersCalls++;
+                chapterStore[id] = new List<ChapterInfo>(saved);
+                return null;
+            }
+            return StubProxy.EmptyReturn(m.ReturnType);
+        });
+
+        var cfgStore = new ConfigurationStore(tempDir, null);
+        cfgStore.Update(c =>
+        {
+            c.DetectIntro = true;
+            c.DetectOutro = true;
+            c.OverwriteExistingMarkers = false;
+            c.EnableBoundaryRefinement = false;
+            c.EnableBlackFrameFallback = false;
+            c.DetectionStrategy = DetectionStrategy.HybridSmart;
+        });
+
+        using var logRepo = new ProcessingLogRepository(tempDir, null);
+        using var cacheRepo = new IntroCacheRepository(tempDir, null);
+
+        // ep1 already analyzed as Chromaprint; ep2 has existing Emby markers without cache row yet
+        var fi1 = new FileInfo(ep1Path);
+        cacheRepo.MarkEpisodeAnalyzed(201, fi1.LastWriteTimeUtc.Ticks, fi1.Length, true, true, "Chromaprint");
+
+        using var engine = new IntroDetectionEngine(lm, itemRepo, "ffmpeg", cfgStore, cacheRepo, null, logRepo);
+
+        // 1. Full run when all episodes already have markers -> 0 logs, 0 chapter saves, ep1 source stays Chromaprint, ep2 backfilled once as Existing
+        await engine.RunAllAsync(null, CancellationToken.None);
+        var logsAfterRun1 = logRepo.QueryLogs(pageSize: 50);
+        Check(logsAfterRun1.TotalCount == 0, $"Expected 0 logs when all episodes skipped, got {logsAfterRun1.TotalCount}");
+        Check(saveChaptersCalls == 0, $"Expected 0 SaveChapters calls, got {saveChaptersCalls}");
+        Check(cacheRepo.GetEpisodeAnalyzedInfo(201).Source == "Chromaprint",
+            $"Expected ep1 source preserved as Chromaprint, got '{cacheRepo.GetEpisodeAnalyzedInfo(201).Source}'");
+        var ep2Info = cacheRepo.GetEpisodeAnalyzedInfo(202);
+        Check(ep2Info.Exists && ep2Info.Source == "Existing",
+            $"Expected ep2 backfilled as Existing once, got ({ep2Info.Exists}, '{ep2Info.Source}')");
+        Check(engine.ProgressTracker.GetSnapshot().StatusMessage.Contains("已跳过全部 2 集"),
+            $"Unexpected skip summary: {engine.ProgressTracker.GetSnapshot().StatusMessage}");
+
+        // 2. Add ep3 with Tier-1 named chapters (OP / ED) -> ONLY ep3 processed & logged; ep1/ep2 untouched
+        chapterStore[203] = new()
+        {
+            new ChapterInfo { Name = "Prologue", MarkerType = MarkerType.Chapter, StartPositionTicks = 0 },
+            new ChapterInfo { Name = "OP", MarkerType = MarkerType.Chapter, StartPositionTicks = TimeSpan.FromSeconds(60).Ticks },
+            new ChapterInfo { Name = "Part A", MarkerType = MarkerType.Chapter, StartPositionTicks = TimeSpan.FromSeconds(150).Ticks },
+            new ChapterInfo { Name = "ED", MarkerType = MarkerType.Chapter, StartPositionTicks = TimeSpan.FromSeconds(1260).Ticks }
+        };
+        episodes.Add(ep3);
+
+        await engine.RunAllAsync(null, CancellationToken.None);
+        var logsAfterRun2 = logRepo.QueryLogs(pageSize: 50);
+        Check(logsAfterRun2.TotalCount == 1 && logsAfterRun2.Items[0].EpisodeId == 203 &&
+              logsAfterRun2.Items[0].Content.Contains("[Chapter]"),
+            $"Expected exactly 1 log entry for newly added ep3 [Chapter], got total={logsAfterRun2.TotalCount}");
+        Check(saveChaptersCalls == 1, $"Expected exactly 1 SaveChapters call for ep3, got {saveChaptersCalls}");
+        Check(cacheRepo.GetEpisodeAnalyzedInfo(201).Source == "Chromaprint",
+            $"ep1 source must still be Chromaprint after ep3 added, got '{cacheRepo.GetEpisodeAnalyzedInfo(201).Source}'");
+        Check(cacheRepo.GetEpisodeAnalyzedInfo(203).Source == "Chapter",
+            $"ep3 source must be Chapter, got '{cacheRepo.GetEpisodeAnalyzedInfo(203).Source}'");
+
+        // 3. Re-running full scan again immediately writes 0 additional logs
+        await engine.RunAllAsync(null, CancellationToken.None);
+        Check(logRepo.QueryLogs(pageSize: 50).TotalCount == 1,
+            $"Re-run should still have total 1 log, got {logRepo.QueryLogs(pageSize: 50).TotalCount}");
+
+        // 4. Single-episode RedetectEpisodeAsync only logs target ep3 (not ep1/ep2!)
+        await engine.RedetectEpisodeAsync(203, CancellationToken.None);
+        var logsAfterRedetect = logRepo.QueryLogs(pageSize: 50);
+        Check(logsAfterRedetect.TotalCount == 2 && logsAfterRedetect.Items.All(x => x.EpisodeId == 203),
+            $"RedetectEpisodeAsync should only log target ep3, got total={logsAfterRedetect.TotalCount}, eps={string.Join(",", logsAfterRedetect.Items.Select(x => x.EpisodeId))}");
+        Check(cacheRepo.GetEpisodeAnalyzedInfo(201).Source == "Chromaprint",
+            "RedetectEpisodeAsync must not overwrite sibling ep1 source");
+
+        // 5. OverwriteExistingMarkers = true DOES re-process existing episodes
+        cfgStore.Update(c => { c.OverwriteExistingMarkers = true; c.DetectionStrategy = DetectionStrategy.ChapterAndBlackFrame; });
+        await engine.RunAllAsync(null, CancellationToken.None);
+        Check(logRepo.QueryLogs(pageSize: 50).TotalCount == 5,
+            $"OverwriteExistingMarkers=true should process all 3 episodes (2+3=5 logs), got {logRepo.QueryLogs(pageSize: 50).TotalCount}");
+
+        // 6. SearchIndexRepository.UpsertBatch deduplicates unchanged docs
+        using var searchRepo = new SearchIndexRepository(tempDir, null);
+        var searchCfg = new PluginConfiguration();
+        var doc1 = new SearchDocument { ItemId = 1001, ItemType = "Series", Name = "美妙旋律", DateModifiedTicks = 1000 };
+        var doc2 = new SearchDocument { ItemId = 1002, ItemType = "Episode", Name = "第 1 集", SeriesName = "美妙旋律", DateModifiedTicks = 2000 };
+        Check(searchRepo.UpsertBatch(new[] { doc1, doc2 }, searchCfg) == 2, "Initial UpsertBatch must upsert 2 docs");
+        Check(searchRepo.UpsertBatch(new[] { doc1, doc2 }, searchCfg) == 0, "Identical UpsertBatch must skip unchanged docs");
+        doc2.DateModifiedTicks = 3000;
+        Check(searchRepo.UpsertBatch(new[] { doc1, doc2 }, searchCfg) == 1, "Modified doc must trigger single upsert");
+
+        // 7. SubtitleNamePatcher patches concrete IMediaSourceManager methods without ref-object mismatch
+        var fakeManager = new FakeMediaSourceManager();
+        using var patcher = new SubtitleNamePatcher(fakeManager, null);
+        var subPath = Path.Combine(tempDir, "ep01.zh-CN.自动翻译-简体中文.ass");
+        var stream1 = new MediaStream { Type = MediaStreamType.Subtitle, IsExternal = true, Path = subPath, Codec = "ass", DisplayTitle = "Chinese" };
+        fakeManager.NormalizeMediaStreams(new List<MediaStream> { stream1 });
+        Check(stream1.DisplayTitle.StartsWith("自动翻译-", StringComparison.Ordinal),
+            $"NormalizeMediaStreams postfix failed: '{stream1.DisplayTitle}'");
+
+        var stream2 = new MediaStream { Type = MediaStreamType.Subtitle, IsExternal = true, Path = subPath, Codec = "ass", DisplayTitle = "Chinese" };
+        fakeManager.NextStreams = new List<MediaStream> { stream2 };
+        var returnedStreams = fakeManager.GetMediaStreams(new MediaStreamQuery());
+        Check(returnedStreams[0].DisplayTitle.StartsWith("自动翻译-", StringComparison.Ordinal),
+            $"GetMediaStreams postfix failed: '{returnedStreams[0].DisplayTitle}'");
+
+        var stream3 = new MediaStream { Type = MediaStreamType.Subtitle, IsExternal = true, Path = subPath, Codec = "srt", DisplayTitle = "Chinese" };
+        fakeManager.NextSources = new List<MediaSourceInfo> { new() { MediaStreams = new List<MediaStream> { stream3 } } };
+        var returnedSources = fakeManager.GetStaticMediaSources(ep1, false, false, null!, null!);
+        Check(returnedSources[0].MediaStreams[0].DisplayTitle.StartsWith("自动翻译-", StringComparison.Ordinal),
+            $"GetStaticMediaSources postfix failed: '{returnedSources[0].MediaStreams[0].DisplayTitle}'");
+
+        var stream4 = new MediaStream { Type = MediaStreamType.Subtitle, IsExternal = true, Path = subPath, Codec = "ass", DisplayTitle = "Chinese" };
+        fakeManager.NextSources = new List<MediaSourceInfo> { new() { MediaStreams = new List<MediaStream> { stream4 } } };
+        var playbackSources = await fakeManager.GetPlayackMediaSources(ep1, null!, false, false, CancellationToken.None);
+        Check(playbackSources[0].MediaStreams[0].DisplayTitle.StartsWith("自动翻译-", StringComparison.Ordinal),
+            $"GetPlayackMediaSources task postfix failed: '{playbackSources[0].MediaStreams[0].DisplayTitle}'");
+    }
+    finally
+    {
+        try { Directory.Delete(tempDir, recursive: true); } catch { }
+    }
+}
+
 static byte[] BuildValidPePayload(int sizeBytes, byte seed)
 {
     var data = new byte[sizeBytes];
@@ -2495,6 +2703,39 @@ static string BuildReleaseJson(
 }
 
 static void SetPluginService(Plugin plugin, string name, object value) => TestHelpers.SetPluginService(plugin, name, value);
+
+sealed class FakeMediaSourceManager : IMediaSourceManager
+{
+    public List<MediaStream> NextStreams { get; set; } = new();
+    public List<MediaSourceInfo> NextSources { get; set; } = new();
+
+    public void AddParts(IEnumerable<IMediaSourceProvider> providers) { }
+    public List<MediaStream> GetMediaStreams(BaseItem item) => NextStreams;
+    public List<MediaStream> GetMediaStreams(BaseItem item, CancellationToken cancellationToken) => NextStreams;
+    public List<MediaStream> GetMediaStreams(long itemId) => NextStreams;
+    public List<MediaStream> GetMediaStreams(MediaStreamQuery query) => NextStreams;
+    public List<MediaStream> GetMediaStreams(MediaStreamQuery query, CancellationToken cancellationToken) => NextStreams;
+    public Task<List<MediaSourceInfo>> GetPlayackMediaSources(BaseItem item, User user, bool allowMediaProbe, bool enablePathSubstitution, CancellationToken cancellationToken) => Task.FromResult(NextSources);
+    public Task<List<MediaSourceInfo>> GetPlayackMediaSources(BaseItem item, User user, bool allowMediaProbe, bool enablePathSubstitution, bool fillChapters, CancellationToken cancellationToken) => Task.FromResult(NextSources);
+    public Task<List<MediaSourceInfo>> GetPlayackMediaSources(BaseItem item, User user, bool allowMediaProbe, string probeMediaSourceId, bool enablePathSubstitution, bool fillChapters, CancellationToken cancellationToken) => Task.FromResult(NextSources);
+    public Task<List<MediaSourceInfo>> GetPlayackMediaSources(BaseItem item, User user, bool allowMediaProbe, string probeMediaSourceId, bool enablePathSubstitution, bool fillChapters, MediaBrowser.Model.Dlna.DeviceProfile deviceProfile, CancellationToken cancellationToken) => Task.FromResult(NextSources);
+    public List<MediaSourceInfo> GetStaticMediaSources(BaseItem item, bool enablePathSubstitution, bool fillChapters, MediaBrowser.Model.Dlna.DeviceProfile deviceProfile, User user) => NextSources;
+    public List<MediaSourceInfo> GetStaticMediaSources(BaseItem item, bool enableAlternateMediaSources, bool enablePathSubstitution, bool fillChapters, BaseItem[] collectionFolders, MediaBrowser.Model.Configuration.LibraryOptions libraryOptions, MediaBrowser.Model.Dlna.DeviceProfile deviceProfile, User user) => NextSources;
+    public List<MediaSourceInfo> GetStaticMediaSources(BaseItem item, bool enableAlternateMediaSources, bool enablePathSubstitution, bool fillMediaStreams, bool fillChapters, BaseItem[] collectionFolders, MediaBrowser.Model.Configuration.LibraryOptions libraryOptions, MediaBrowser.Model.Dlna.DeviceProfile deviceProfile, User user, CancellationToken cancellationToken) => NextSources;
+    public Task<MediaSourceInfo> GetMediaSource(BaseItem item, string mediaSourceId, string liveStreamId, bool enablePathSubstitution, CancellationToken cancellationToken) => Task.FromResult<MediaSourceInfo>(null!);
+    public Task<MediaBrowser.Model.MediaInfo.LiveStreamResponse> OpenLiveStream(MediaBrowser.Model.MediaInfo.LiveStreamRequest request, CancellationToken cancellationToken) => Task.FromResult<MediaBrowser.Model.MediaInfo.LiveStreamResponse>(null!);
+    public Task<Tuple<MediaBrowser.Model.MediaInfo.LiveStreamResponse, ILiveStream>> OpenLiveStreamInternal(MediaBrowser.Model.MediaInfo.LiveStreamRequest request, CancellationToken cancellationToken) => Task.FromResult<Tuple<MediaBrowser.Model.MediaInfo.LiveStreamResponse, ILiveStream>>(null!);
+    public MediaSourceInfo GetLiveStreamMediaSource(string id) => null!;
+    public ILiveStream GetLiveStreamInfo(string id) => null!;
+    public ILiveStream GetLiveStreamInfoByUniqueId(string uniqueId) => null!;
+    public Task CloseLiveStream(string id, string consumerId) => Task.CompletedTask;
+    public bool SupportsDirectStream(ReadOnlySpan<char> path, MediaBrowser.Model.MediaInfo.MediaProtocol protocol) => false;
+    public MediaBrowser.Model.MediaInfo.MediaProtocol GetPathProtocol(ReadOnlySpan<char> path) => MediaBrowser.Model.MediaInfo.MediaProtocol.File;
+    public void SetDefaultAudioAndSubtitleStreamIndexes(BaseItem item, MediaSourceInfo[] sources, User user, CancellationToken cancellationToken) { }
+    public Task AddMediaInfoWithProbe(MediaSourceInfo mediaSource, bool isAudio, bool addProbeDelay, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task AddMediaInfoWithProbeSafe(MediaSourceInfo mediaSource, bool isAudio, bool addProbeDelay, CancellationToken cancellationToken) => Task.CompletedTask;
+    public void NormalizeMediaStreams(List<MediaStream> streams) { }
+}
 
 sealed class MockHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
 {
@@ -2905,6 +3146,17 @@ public static class InMemorySqliteShim
     private static readonly ConcurrentDictionary<string, List<UsageRow>> UsageTables = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, List<GlossaryRow>> GlossaryTables = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, Dictionary<long, AnalyzedRow>> AnalyzedTables = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Dictionary<long, IndexedItemRow>> IndexedTables = new(StringComparer.OrdinalIgnoreCase);
+
+    public sealed class IndexedItemRow
+    {
+        public long ItemId;
+        public string ItemType = "";
+        public string Name = "";
+        public string SeriesName = "";
+        public long DateModified;
+        public long UpdatedAt;
+    }
 
     public sealed class UsageRow
     {
@@ -3309,6 +3561,50 @@ public static class InMemorySqliteShim
                 if (sql.StartsWith("SELECT item_id FROM analyzed_episodes", StringComparison.OrdinalIgnoreCase))
                 {
                     st.Results = dict.Keys.Select(k => new object?[] { k }).ToList();
+                    return true;
+                }
+
+                if (sql.StartsWith("SELECT item_id, mtime_ticks, file_size, has_intro, has_outro, source FROM analyzed_episodes", StringComparison.OrdinalIgnoreCase))
+                {
+                    st.Results = dict.Values
+                        .Select(r => new object?[] { r.ItemId, r.MtimeTicks, r.FileSize, r.HasIntro, r.HasOutro, r.Source })
+                        .ToList();
+                    return true;
+                }
+            }
+
+            st.Results = new List<object?[]>();
+            return true;
+        }
+
+        // --- indexed_items & search_fts ---
+        if (sql.Contains("indexed_items", StringComparison.OrdinalIgnoreCase) ||
+            sql.Contains("search_fts", StringComparison.OrdinalIgnoreCase))
+        {
+            var dict = IndexedTables.GetOrAdd(st.DbPath, _ => new Dictionary<long, IndexedItemRow>());
+            lock (dict)
+            {
+                if (sql.StartsWith("INSERT OR REPLACE INTO indexed_items", StringComparison.OrdinalIgnoreCase))
+                {
+                    var id = Convert.ToInt64(st.Params[0] ?? 0L);
+                    dict[id] = new IndexedItemRow
+                    {
+                        ItemId = id,
+                        ItemType = Convert.ToString(st.Params[1]) ?? "",
+                        Name = Convert.ToString(st.Params[2]) ?? "",
+                        SeriesName = Convert.ToString(st.Params[3]) ?? "",
+                        DateModified = Convert.ToInt64(st.Params[4] ?? 0L),
+                        UpdatedAt = Convert.ToInt64(st.Params[5] ?? 0L)
+                    };
+                    st.Results = new List<object?[]>();
+                    return true;
+                }
+
+                if (sql.StartsWith("SELECT item_id, item_type, name, series_name, date_modified FROM indexed_items", StringComparison.OrdinalIgnoreCase))
+                {
+                    st.Results = dict.Values
+                        .Select(r => new object?[] { r.ItemId, r.ItemType, r.Name, r.SeriesName, r.DateModified })
+                        .ToList();
                     return true;
                 }
             }

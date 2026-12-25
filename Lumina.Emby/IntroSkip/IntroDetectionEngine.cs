@@ -506,27 +506,10 @@ namespace Lumina.Emby.IntroSkip
             try
             {
                 var groups = CollectSeasonGroups(cfg, onlySeriesIds, ct);
-                var plan = groups
-                    .Select(g => (g.LibraryId, g.LibraryName, g.SeriesId, g.SeriesName, g.Episodes.Count))
-                    .ToList();
+                var analyzedMap = _cacheRepository.GetAllAnalyzedEpisodes();
+                var pendingPlans = new List<SeasonWorkPlan>();
+                var totalSkippedEpisodes = 0;
 
-                var totalEpisodes = plan.Sum(p => p.Count);
-                _tracker.BeginRun(cfg.MaxConcurrency, plan);
-
-                if (totalEpisodes == 0)
-                {
-                    externalProgress?.Report(100);
-                    _tracker.CompleteRun(DetectionState.Completed, "未发现需要解析的剧集");
-                    return;
-                }
-
-                _logger.Info($"[Lumina.Emby] Starting multi-threaded Intro/Outro detection: {groups.Count} seasons, {totalEpisodes} episodes, threads={cfg.MaxConcurrency}");
-
-                var doneCounter = 0;
-                using var workerSem = new SemaphoreSlim(cfg.MaxConcurrency, cfg.MaxConcurrency);
-
-                // Process seasons sequentially so all MaxConcurrency worker threads focus on finishing
-                // one season rapidly at a time, giving smooth real-time progress and clear active visibility.
                 foreach (var group in groups)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -536,29 +519,72 @@ namespace Lumina.Emby.IntroSkip
                         continue;
                     }
 
-                    await AnalyzeSeasonAsync(group, cfg, workerSem, () =>
+                    var workPlan = PrepareSeasonWorkPlan(group, cfg, analyzedMap, forceRedetectEpisodeId, ct);
+                    totalSkippedEpisodes += workPlan.SkippedCount;
+                    if (workPlan.PendingCount > 0)
+                    {
+                        pendingPlans.Add(workPlan);
+                    }
+                }
+
+                var plan = pendingPlans
+                    .Select(p => (p.Group.LibraryId, p.Group.LibraryName, p.Group.SeriesId, p.Group.SeriesName, p.PendingCount))
+                    .ToList();
+
+                var totalPendingEpisodes = plan.Sum(p => p.PendingCount);
+                if (totalPendingEpisodes == 0)
+                {
+                    externalProgress?.Report(100);
+                    var skipMsg = totalSkippedEpisodes > 0
+                        ? $"已跳过全部 {totalSkippedEpisodes} 集（均已有标记或已分析）"
+                        : "未发现需要解析的剧集";
+
+                    if (onlySeriesIds == null || onlySeriesIds.Count == 0)
+                    {
+                        _tracker.BeginRun(cfg.MaxConcurrency, plan);
+                        _tracker.CompleteRun(DetectionState.Completed, skipMsg);
+                    }
+
+                    _logger?.Info($"[Lumina.Emby] Intro/Outro detection skipped: all {totalSkippedEpisodes} episodes across {groups.Count} seasons are already processed.");
+                    return;
+                }
+
+                _tracker.BeginRun(cfg.MaxConcurrency, plan);
+                _logger?.Info($"[Lumina.Emby] Starting multi-threaded Intro/Outro detection: {pendingPlans.Count} seasons ({totalPendingEpisodes} pending, {totalSkippedEpisodes} skipped), threads={cfg.MaxConcurrency}");
+
+                var doneCounter = 0;
+                using var workerSem = new SemaphoreSlim(cfg.MaxConcurrency, cfg.MaxConcurrency);
+
+                // Process seasons sequentially so all MaxConcurrency worker threads focus on finishing
+                // one season rapidly at a time, giving smooth real-time progress and clear active visibility.
+                foreach (var workPlan in pendingPlans)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    await AnalyzeSeasonAsync(workPlan, cfg, workerSem, () =>
                     {
                         var done = Interlocked.Increment(ref doneCounter);
-                        externalProgress?.Report(Math.Min(100.0, done * 100.0 / totalEpisodes));
-                    }, ct, forceRedetectEpisodeId).ConfigureAwait(false);
+                        externalProgress?.Report(Math.Min(100.0, done * 100.0 / totalPendingEpisodes));
+                    }, ct).ConfigureAwait(false);
                 }
 
                 externalProgress?.Report(100);
                 var snap = _tracker.GetSnapshot();
                 var elapsed = snap.StartedAt.HasValue ? (DateTimeOffset.UtcNow - snap.StartedAt.Value).TotalSeconds : 0;
-                var msg = $"解析完成：{snap.CompletedEpisodes}/{snap.TotalEpisodes} 集（片头 {snap.DetectedIntros}，片尾 {snap.DetectedOutros}，耗时 {elapsed:F1}s）";
+                var skipSuffix = totalSkippedEpisodes > 0 ? $"，跳过 {totalSkippedEpisodes}" : string.Empty;
+                var msg = $"解析完成：{snap.CompletedEpisodes}/{snap.TotalEpisodes} 集（片头 {snap.DetectedIntros}，片尾 {snap.DetectedOutros}{skipSuffix}，耗时 {elapsed:F1}s）";
                 _tracker.CompleteRun(DetectionState.Completed, msg);
-                _logger.Info($"[Lumina.Emby] {msg}");
+                _logger?.Info($"[Lumina.Emby] {msg}");
             }
             catch (OperationCanceledException)
             {
                 _tracker.CompleteRun(DetectionState.Cancelled, "探测任务已取消");
-                _logger.Info("[Lumina.Emby] Intro/Outro detection cancelled.");
+                _logger?.Info("[Lumina.Emby] Intro/Outro detection cancelled.");
             }
             catch (Exception ex)
             {
                 _tracker.CompleteRun(DetectionState.Failed, $"探测异常：{ex.Message}");
-                _logger.ErrorException("[Lumina.Emby] Intro/Outro detection failed.", ex);
+                _logger?.ErrorException("[Lumina.Emby] Intro/Outro detection failed.", ex);
             }
             finally
             {
@@ -580,6 +606,154 @@ namespace Lumina.Emby.IntroSkip
             public string SeriesName { get; init; } = string.Empty;
             public int SeasonNumber { get; init; }
             public List<Episode> Episodes { get; init; } = new();
+        }
+
+        private sealed class SeasonWorkPlan
+        {
+            public SeasonGroup Group { get; init; }
+            public double[] Durations { get; init; }
+            public List<ChapterInfo>[] ExistingChapters { get; init; }
+            public bool[] HasExistingIntro { get; init; }
+            public bool[] HasExistingOutro { get; init; }
+            public bool[] WantIntro { get; init; }
+            public bool[] WantOutro { get; init; }
+            public bool[] ShouldProcess { get; init; }
+            public string[] ExistingSource { get; init; }
+            public int PendingCount { get; init; }
+            public int SkippedCount { get; init; }
+        }
+
+        private static readonly int[] PeerOffsets = { 1, -1, 2, -2, 3, -3 };
+
+        private SeasonWorkPlan PrepareSeasonWorkPlan(
+            SeasonGroup group,
+            PluginConfiguration cfg,
+            Dictionary<long, AnalyzedEpisodeRecord> analyzedMap,
+            long? forceRedetectEpisodeId,
+            CancellationToken ct)
+        {
+            var episodes = group.Episodes;
+            var n = episodes.Count;
+            var durations = new double[n];
+            var existingChapters = new List<ChapterInfo>[n];
+            var hasExistingIntro = new bool[n];
+            var hasExistingOutro = new bool[n];
+            var wantIntro = new bool[n];
+            var wantOutro = new bool[n];
+            var shouldProcess = new bool[n];
+            var existingSource = new string[n];
+            var pendingCount = 0;
+            var skippedCount = 0;
+
+            for (var i = 0; i < n; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var ep = episodes[i];
+                durations[i] = ep.RunTimeTicks.HasValue && ep.RunTimeTicks.Value > 0
+                    ? TimeSpan.FromTicks(ep.RunTimeTicks.Value).TotalSeconds
+                    : 0;
+
+                existingChapters[i] = _itemRepository.GetChapters(ep) ?? new List<ChapterInfo>();
+                hasExistingIntro[i] = existingChapters[i].Any(c => c.MarkerType == MarkerType.IntroStart)
+                                      && existingChapters[i].Any(c => c.MarkerType == MarkerType.IntroEnd);
+                hasExistingOutro[i] = existingChapters[i].Any(c => c.MarkerType == MarkerType.CreditsStart);
+
+                var fi = new FileInfo(ep.Path);
+                var mtime = fi.Exists ? fi.LastWriteTimeUtc.Ticks : ep.DateModified.UtcTicks;
+                var size = fi.Exists ? fi.Length : 0L;
+
+                analyzedMap.TryGetValue(ep.InternalId, out var cachedRec);
+                var cacheMatchesFile = cachedRec != null && cachedRec.MtimeTicks == mtime && cachedRec.FileSize == size;
+                var alreadyAnalyzed = !cfg.OverwriteExistingMarkers && cacheMatchesFile;
+                existingSource[i] = cachedRec?.Source ?? string.Empty;
+
+                if (forceRedetectEpisodeId.HasValue)
+                {
+                    var isTarget = ep.InternalId == forceRedetectEpisodeId.Value;
+                    wantIntro[i] = isTarget && cfg.DetectIntro;
+                    wantOutro[i] = isTarget && cfg.DetectOutro;
+                }
+                else
+                {
+                    wantIntro[i] = cfg.DetectIntro && (cfg.OverwriteExistingMarkers || (!hasExistingIntro[i] && !alreadyAnalyzed));
+                    wantOutro[i] = cfg.DetectOutro && (cfg.OverwriteExistingMarkers || (!hasExistingOutro[i] && !alreadyAnalyzed));
+                }
+
+                shouldProcess[i] = wantIntro[i] || wantOutro[i];
+                if (shouldProcess[i])
+                {
+                    pendingCount++;
+                }
+                else
+                {
+                    skippedCount++;
+                    // Backfill cache ONCE for episodes that already have Emby markers without a matching cache row,
+                    // without ever overwriting existing cache rows or their original source on subsequent runs.
+                    if (!forceRedetectEpisodeId.HasValue &&
+                        !cacheMatchesFile &&
+                        (hasExistingIntro[i] || hasExistingOutro[i]))
+                    {
+                        var preservedSource = !string.IsNullOrWhiteSpace(existingSource[i])
+                            ? existingSource[i]
+                            : "Existing";
+                        _cacheRepository.MarkEpisodeAnalyzed(
+                            ep.InternalId,
+                            mtime,
+                            size,
+                            hasExistingIntro[i],
+                            hasExistingOutro[i],
+                            preservedSource);
+                    }
+                }
+            }
+
+            return new SeasonWorkPlan
+            {
+                Group = group,
+                Durations = durations,
+                ExistingChapters = existingChapters,
+                HasExistingIntro = hasExistingIntro,
+                HasExistingOutro = hasExistingOutro,
+                WantIntro = wantIntro,
+                WantOutro = wantOutro,
+                ShouldProcess = shouldProcess,
+                ExistingSource = existingSource,
+                PendingCount = pendingCount,
+                SkippedCount = skippedCount
+            };
+        }
+
+        private static List<int> ComputeExtractionIndices(bool[] needed, int n)
+        {
+            var selected = new bool[n];
+            for (var i = 0; i < n; i++)
+            {
+                if (!needed[i])
+                {
+                    continue;
+                }
+
+                selected[i] = true;
+                foreach (var off in PeerOffsets)
+                {
+                    var j = i + off;
+                    if (j >= 0 && j < n)
+                    {
+                        selected[j] = true;
+                    }
+                }
+            }
+
+            var indices = new List<int>(n);
+            for (var i = 0; i < n; i++)
+            {
+                if (selected[i])
+                {
+                    indices.Add(i);
+                }
+            }
+
+            return indices;
         }
 
         private List<SeasonGroup> CollectSeasonGroups(PluginConfiguration cfg, HashSet<long> onlySeriesIds, CancellationToken ct)
@@ -681,18 +855,18 @@ namespace Lumina.Emby.IntroSkip
         }
 
         private async Task AnalyzeSeasonAsync(
-            SeasonGroup group,
+            SeasonWorkPlan workPlan,
             PluginConfiguration cfg,
             SemaphoreSlim workerSem,
             Action onEpisodeCompleted,
-            CancellationToken ct,
-            long? forceRedetectEpisodeId = null)
+            CancellationToken ct)
         {
+            var group = workPlan.Group;
             var episodes = group.Episodes;
             var n = episodes.Count;
             var results = new DetectedMarkers[n];
-            var durations = new double[n];
-            var existingChapters = new List<ChapterInfo>[n];
+            var durations = workPlan.Durations;
+            var existingChapters = workPlan.ExistingChapters;
 
             // Separate "needs audio fingerprint extraction" from "needs saving to Emby DB"
             // so Tier-1 named chapter hits ALWAYS get persisted to Emby Chapters3!
@@ -701,61 +875,37 @@ namespace Lumina.Emby.IntroSkip
             var shouldSaveIntro = new bool[n];
             var shouldSaveOutro = new bool[n];
 
-            _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 检查已有标记与内嵌章节 ({n} 集)", DetectionState.Running, forceNotify: true);
+            _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 检查内嵌章节 ({workPlan.PendingCount} 集待探测)", DetectionState.Running, forceNotify: true);
 
-            // Step 1: Check existing markers & Tier-1 named chapters (zero decode!)
+            // Step 1: Hydrate preserved markers for partially-existing targets & run Tier-1 named chapters (zero decode!)
             for (var i = 0; i < n; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                var ep = episodes[i];
-                durations[i] = ep.RunTimeTicks.HasValue && ep.RunTimeTicks.Value > 0
-                    ? TimeSpan.FromTicks(ep.RunTimeTicks.Value).TotalSeconds
-                    : 0;
-
-                existingChapters[i] = _itemRepository.GetChapters(ep) ?? new List<ChapterInfo>();
-                var hasExistingIntro = existingChapters[i].Any(c => c.MarkerType == MarkerType.IntroStart)
-                                       && existingChapters[i].Any(c => c.MarkerType == MarkerType.IntroEnd);
-                var hasExistingOutro = existingChapters[i].Any(c => c.MarkerType == MarkerType.CreditsStart);
-
                 results[i] = new DetectedMarkers();
-                var fi = new FileInfo(ep.Path);
-                var mtime = fi.Exists ? fi.LastWriteTimeUtc.Ticks : ep.DateModified.UtcTicks;
-                var size = fi.Exists ? fi.Length : 0L;
-                var alreadyAnalyzed = !cfg.OverwriteExistingMarkers && _cacheRepository.IsEpisodeAnalyzed(ep.InternalId, mtime, size);
-
-                bool wantIntro;
-                bool wantOutro;
-                if (forceRedetectEpisodeId.HasValue)
+                if (!workPlan.ShouldProcess[i])
                 {
-                    var isTarget = ep.InternalId == forceRedetectEpisodeId.Value;
-                    wantIntro = isTarget && cfg.DetectIntro;
-                    wantOutro = isTarget && cfg.DetectOutro;
-                }
-                else
-                {
-                    wantIntro = cfg.DetectIntro && (cfg.OverwriteExistingMarkers || (!hasExistingIntro && !alreadyAnalyzed));
-                    wantOutro = cfg.DetectOutro && (cfg.OverwriteExistingMarkers || (!hasExistingOutro && !alreadyAnalyzed));
+                    continue;
                 }
 
+                var wantIntro = workPlan.WantIntro[i];
+                var wantOutro = workPlan.WantOutro[i];
                 needExtractIntro[i] = wantIntro;
                 needExtractOutro[i] = wantOutro;
                 shouldSaveIntro[i] = wantIntro;
                 shouldSaveOutro[i] = wantOutro;
 
-                if (hasExistingIntro && !wantIntro)
+                if (workPlan.HasExistingIntro[i] && !wantIntro)
                 {
                     var s = existingChapters[i].First(c => c.MarkerType == MarkerType.IntroStart);
                     var e = existingChapters[i].First(c => c.MarkerType == MarkerType.IntroEnd);
                     results[i].IntroStartSec = TimeSpan.FromTicks(s.StartPositionTicks).TotalSeconds;
                     results[i].IntroEndSec = TimeSpan.FromTicks(e.StartPositionTicks).TotalSeconds;
-                    results[i].Source = "Existing";
                 }
 
-                if (hasExistingOutro && !wantOutro)
+                if (workPlan.HasExistingOutro[i] && !wantOutro)
                 {
                     var c = existingChapters[i].First(ch => ch.MarkerType == MarkerType.CreditsStart);
                     results[i].CreditsStartSec = TimeSpan.FromTicks(c.StartPositionTicks).TotalSeconds;
-                    results[i].Source = string.IsNullOrEmpty(results[i].Source) ? "Existing" : results[i].Source;
                 }
 
                 // Tier 1: Named chapter zero-decode detection (still marks shouldSave=true!)
@@ -780,7 +930,15 @@ namespace Lumina.Emby.IntroSkip
                     {
                         results[i].CreditsStartSec = chDetected.CreditsStartSec;
                         results[i].CreditsEndSec = chDetected.CreditsEndSec;
-                        results[i].Source = string.IsNullOrEmpty(results[i].Source) ? "Chapter" : results[i].Source + "+Chapter";
+                        if (string.IsNullOrEmpty(results[i].Source))
+                        {
+                            results[i].Source = "Chapter";
+                        }
+                        else if (!results[i].Source.Contains("Chapter", StringComparison.OrdinalIgnoreCase))
+                        {
+                            results[i].Source += "+Chapter";
+                        }
+
                         needExtractOutro[i] = false; // Skip ffmpeg extraction; still saved because shouldSaveOutro[i] == true!
                     }
                 }
@@ -793,11 +951,12 @@ namespace Lumina.Emby.IntroSkip
 
             if (anyNeedIntro)
             {
+                var introIndices = ComputeExtractionIndices(needExtractIntro, n);
                 var doneIntroFp = 0;
-                _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片头指纹 (0/{n})", DetectionState.Running, forceNotify: true);
+                _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片头指纹 (0/{introIndices.Count})", DetectionState.Running, forceNotify: true);
                 var introFps = new (uint[] Samples, double StartSec)[n];
 
-                var tasks = Enumerable.Range(0, n).Select(async idx =>
+                var tasks = introIndices.Select(async idx =>
                 {
                     var ep = episodes[idx];
                     var epLabel = FormatEpisodeLabel(group.SeasonNumber, ep, idx);
@@ -811,8 +970,8 @@ namespace Lumina.Emby.IntroSkip
                     finally
                     {
                         var finished = Interlocked.Increment(ref doneIntroFp);
-                        _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片头指纹 ({finished}/{n})", DetectionState.Running);
-                        _tracker.EndEpisodeWork(workKey, group.SeriesId, countAsExtracted: !anyNeedOutro);
+                        _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片头指纹 ({finished}/{introIndices.Count})", DetectionState.Running);
+                        _tracker.EndEpisodeWork(workKey, group.SeriesId, countAsExtracted: workPlan.ShouldProcess[idx] && !anyNeedOutro);
                         workerSem.Release();
                     }
                 }).ToArray();
@@ -831,11 +990,12 @@ namespace Lumina.Emby.IntroSkip
 
             if (anyNeedOutro)
             {
+                var outroIndices = ComputeExtractionIndices(needExtractOutro, n);
                 var doneOutroFp = 0;
-                _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片尾指纹 (0/{n})", DetectionState.Running, forceNotify: true);
+                _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片尾指纹 (0/{outroIndices.Count})", DetectionState.Running, forceNotify: true);
                 var outroFps = new (uint[] Samples, double StartSec)[n];
 
-                var tasks = Enumerable.Range(0, n).Select(async idx =>
+                var tasks = outroIndices.Select(async idx =>
                 {
                     var ep = episodes[idx];
                     var totalDur = durations[idx];
@@ -858,8 +1018,8 @@ namespace Lumina.Emby.IntroSkip
                     finally
                     {
                         var finished = Interlocked.Increment(ref doneOutroFp);
-                        _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片尾指纹 ({finished}/{n})", DetectionState.Running);
-                        _tracker.EndEpisodeWork(workKey, group.SeriesId, countAsExtracted: true);
+                        _tracker.SetSeriesStep(group.SeriesId, $"S{group.SeasonNumber:D2} 提取片尾指纹 ({finished}/{outroIndices.Count})", DetectionState.Running);
+                        _tracker.EndEpisodeWork(workKey, group.SeriesId, countAsExtracted: workPlan.ShouldProcess[idx]);
                         workerSem.Release();
                     }
                 }).ToArray();
@@ -877,7 +1037,10 @@ namespace Lumina.Emby.IntroSkip
             }
 
             // Step 3: Boundary silence refinement + Tier-3 black-frame credits fallback + Save to Emby native Chapters
-            var finalizeTasks = Enumerable.Range(0, n).Select(async idx =>
+            // Only finalize, cache, and log episodes that actually needed detection in this run.
+            var finalizeTasks = Enumerable.Range(0, n)
+                .Where(idx => workPlan.ShouldProcess[idx])
+                .Select(async idx =>
             {
                 var ep = episodes[idx];
                 var epNum = ep.IndexNumber ?? (idx + 1);
@@ -945,6 +1108,14 @@ namespace Lumina.Emby.IntroSkip
                         SaveNativeMarkers(ep.InternalId, existingChapters[idx], res, updateIntro, updateOutro);
                     }
 
+                    if (string.IsNullOrEmpty(res.Source) &&
+                        (res.IntroStartSec.HasValue || res.CreditsStartSec.HasValue))
+                    {
+                        res.Source = !string.IsNullOrWhiteSpace(workPlan.ExistingSource[idx])
+                            ? workPlan.ExistingSource[idx]
+                            : "Existing";
+                    }
+
                     if (!failed)
                     {
                         var fiDone = new FileInfo(ep.Path);
@@ -966,7 +1137,7 @@ namespace Lumina.Emby.IntroSkip
                 catch (Exception ex)
                 {
                     failed = true;
-                    _logger.Warn($"[Lumina.Emby] Failed finalizing markers for '{ep.Name}': {ex.Message}");
+                    _logger?.Warn($"[Lumina.Emby] Failed finalizing markers for '{ep.Name}': {ex.Message}");
                 }
 
                 var parts = new List<string>();
@@ -1057,10 +1228,9 @@ namespace Lumina.Emby.IntroSkip
                     continue;
                 }
 
-                var peerOffsets = new[] { 1, -1, 2, -2, 3, -3 };
                 var matches = new List<SegmentMatch>();
 
-                foreach (var off in peerOffsets)
+                foreach (var off in PeerOffsets)
                 {
                     var j = i + off;
                     if (j < 0 || j >= n || fps[j].Samples == null || fps[j].Samples.Length == 0)

@@ -12,6 +12,16 @@ namespace Lumina.Emby.IntroSkip
         public double DurationSeconds { get; set; }
     }
 
+    public sealed class AnalyzedEpisodeRecord
+    {
+        public long ItemId { get; set; }
+        public long MtimeTicks { get; set; }
+        public long FileSize { get; set; }
+        public bool HasIntro { get; set; }
+        public bool HasOutro { get; set; }
+        public string Source { get; set; } = string.Empty;
+    }
+
     public sealed class IntroCacheRepository : IDisposable
     {
         private readonly EmbySqliteDb _db;
@@ -252,6 +262,35 @@ namespace Lumina.Emby.IntroSkip
             }
 
             return set;
+        }
+
+        public System.Collections.Generic.Dictionary<long, AnalyzedEpisodeRecord> GetAllAnalyzedEpisodes()
+        {
+            var map = new System.Collections.Generic.Dictionary<long, AnalyzedEpisodeRecord>();
+            try
+            {
+                var rows = _db.Query(
+                    "SELECT item_id, mtime_ticks, file_size, has_intro, has_outro, source FROM analyzed_episodes;",
+                    r => new AnalyzedEpisodeRecord
+                    {
+                        ItemId = r.GetInt64(0),
+                        MtimeTicks = r.GetInt64(1),
+                        FileSize = r.GetInt64(2),
+                        HasIntro = r.GetInt32(3) != 0,
+                        HasOutro = r.GetInt32(4) != 0,
+                        Source = r.GetString(5) ?? string.Empty
+                    });
+                foreach (var row in rows)
+                {
+                    map[row.ItemId] = row;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[Lumina.Emby] Failed reading analyzed_episodes snapshot: {ex.Message}");
+            }
+
+            return map;
         }
 
         public void ClearAll()

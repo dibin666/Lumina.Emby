@@ -81,11 +81,32 @@ namespace Lumina.Emby.Search
             ");
         }
 
-        public void UpsertBatch(IReadOnlyList<SearchDocument> docs, PluginConfiguration config)
+        public int UpsertBatch(IReadOnlyList<SearchDocument> docs, PluginConfiguration config)
         {
             if (docs == null || docs.Count == 0)
             {
-                return;
+                return 0;
+            }
+
+            var existingMap = new Dictionary<long, (string ItemType, string Name, string SeriesName, long DateModified)>();
+            try
+            {
+                var rows = _db.Query(
+                    "SELECT item_id, item_type, name, series_name, date_modified FROM indexed_items;",
+                    r => (
+                        Id: r.GetInt64(0),
+                        ItemType: r.GetString(1) ?? string.Empty,
+                        Name: r.GetString(2) ?? string.Empty,
+                        SeriesName: r.GetString(3) ?? string.Empty,
+                        DateModified: r.GetInt64(4)));
+                foreach (var row in rows)
+                {
+                    existingMap[row.Id] = (row.ItemType, row.Name, row.SeriesName, row.DateModified);
+                }
+            }
+            catch
+            {
+                // fallback: upsert all docs
             }
 
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -93,6 +114,15 @@ namespace Lumina.Emby.Search
             foreach (var doc in docs)
             {
                 if (doc == null || doc.ItemId <= 0 || string.IsNullOrWhiteSpace(doc.Name))
+                {
+                    continue;
+                }
+
+                if (existingMap.TryGetValue(doc.ItemId, out var existing) &&
+                    string.Equals(existing.ItemType, doc.ItemType ?? string.Empty, StringComparison.Ordinal) &&
+                    string.Equals(existing.Name, doc.Name ?? string.Empty, StringComparison.Ordinal) &&
+                    string.Equals(existing.SeriesName, doc.SeriesName ?? string.Empty, StringComparison.Ordinal) &&
+                    existing.DateModified == doc.DateModifiedTicks)
                 {
                     continue;
                 }
@@ -108,7 +138,7 @@ namespace Lumina.Emby.Search
 
             if (prepared.Count == 0)
             {
-                return;
+                return 0;
             }
 
             _db.RunInTransaction(tx =>
@@ -140,6 +170,8 @@ namespace Lumina.Emby.Search
                         now);
                 }
             });
+
+            return prepared.Count;
         }
 
         public void ReplaceAll(IReadOnlyList<SearchDocument> docs, PluginConfiguration config)

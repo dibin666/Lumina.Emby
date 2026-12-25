@@ -36,6 +36,8 @@ namespace Lumina.Emby.Subtitle
                 _harmony = new Harmony(HarmonyId);
                 var implType = mediaSourceManager.GetType();
                 var patched = 0;
+                var skipped = 0;
+                var seenTargets = new HashSet<MethodInfo>();
 
                 if (typeof(IMediaSourceManager).IsAssignableFrom(implType))
                 {
@@ -44,48 +46,62 @@ namespace Lumina.Emby.Subtitle
                     {
                         var ifaceMethod = map.InterfaceMethods[i];
                         var target = map.TargetMethods[i];
-                        if (target == null || target.IsAbstract || target.IsGenericMethodDefinition)
+                        if (target == null || target.IsAbstract || target.IsGenericMethodDefinition || !seenTargets.Add(target))
                         {
                             continue;
                         }
 
                         var name = ifaceMethod.Name;
+                        HarmonyMethod post = null;
+
                         if (name == nameof(IMediaSourceManager.NormalizeMediaStreams))
                         {
-                            var post = new HarmonyMethod(typeof(SubtitleNamePatcher).GetMethod(
-                                nameof(NormalizeMediaStreamsPostfix), BindingFlags.Static | BindingFlags.NonPublic));
-                            _harmony.Patch(target, postfix: post);
-                            patched++;
+                            var ps = target.GetParameters();
+                            if (ps.Length > 0 && typeof(IEnumerable<MediaStream>).IsAssignableFrom(ps[0].ParameterType))
+                            {
+                                post = new HarmonyMethod(typeof(SubtitleNamePatcher).GetMethod(
+                                    nameof(NormalizeMediaStreamsPostfix), BindingFlags.Static | BindingFlags.NonPublic));
+                            }
                         }
                         else if (name == nameof(IMediaSourceManager.GetMediaStreams) &&
                                  typeof(IEnumerable<MediaStream>).IsAssignableFrom(target.ReturnType))
                         {
-                            var post = new HarmonyMethod(typeof(SubtitleNamePatcher).GetMethod(
+                            post = new HarmonyMethod(typeof(SubtitleNamePatcher).GetMethod(
                                 nameof(GetMediaStreamsPostfix), BindingFlags.Static | BindingFlags.NonPublic));
-                            _harmony.Patch(target, postfix: post);
-                            patched++;
                         }
                         else if (name == nameof(IMediaSourceManager.GetStaticMediaSources) &&
                                  typeof(IEnumerable<MediaSourceInfo>).IsAssignableFrom(target.ReturnType))
                         {
-                            var post = new HarmonyMethod(typeof(SubtitleNamePatcher).GetMethod(
+                            post = new HarmonyMethod(typeof(SubtitleNamePatcher).GetMethod(
                                 nameof(GetStaticMediaSourcesPostfix), BindingFlags.Static | BindingFlags.NonPublic));
-                            _harmony.Patch(target, postfix: post);
-                            patched++;
                         }
                         else if ((name == nameof(IMediaSourceManager.GetPlayackMediaSources) ||
                                   name == nameof(IMediaSourceManager.GetStaticMediaSources)) &&
                                  target.ReturnType == typeof(Task<List<MediaSourceInfo>>))
                         {
-                            var post = new HarmonyMethod(typeof(SubtitleNamePatcher).GetMethod(
+                            post = new HarmonyMethod(typeof(SubtitleNamePatcher).GetMethod(
                                 nameof(GetMediaSourcesTaskPostfix), BindingFlags.Static | BindingFlags.NonPublic));
+                        }
+
+                        if (post == null)
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
                             _harmony.Patch(target, postfix: post);
                             patched++;
+                        }
+                        catch (Exception methodEx)
+                        {
+                            skipped++;
+                            _logger?.Warn($"[Lumina.Emby] SubtitleNamePatcher skipped {name} (ret={target.ReturnType.Name}, params={target.GetParameters().Length}): {methodEx.Message}");
                         }
                     }
                 }
 
-                _logger?.Info($"[Lumina.Emby] SubtitleNamePatcher installed ({patched} methods patched on {implType.FullName}).");
+                _logger?.Info($"[Lumina.Emby] SubtitleNamePatcher installed ({patched} methods patched, {skipped} skipped on {implType.FullName}).");
             }
             catch (Exception ex)
             {
@@ -93,20 +109,15 @@ namespace Lumina.Emby.Subtitle
             }
         }
 
-        private static void NormalizeMediaStreamsPostfix(object[] __args)
+        private static void NormalizeMediaStreamsPostfix(object __0)
         {
-            if (__args == null || __args.Length == 0)
-            {
-                return;
-            }
-
-            if (__args[0] is IEnumerable<MediaStream> streams)
+            if (__0 is IEnumerable<MediaStream> streams)
             {
                 ApplyPrefixToStreams(streams);
             }
         }
 
-        private static void GetMediaStreamsPostfix(ref object __result)
+        private static void GetMediaStreamsPostfix(object __result)
         {
             if (__result is IEnumerable<MediaStream> streams)
             {
@@ -114,7 +125,7 @@ namespace Lumina.Emby.Subtitle
             }
         }
 
-        private static void GetStaticMediaSourcesPostfix(ref object __result)
+        private static void GetStaticMediaSourcesPostfix(object __result)
         {
             if (__result is IEnumerable<MediaSourceInfo> sources)
             {

@@ -242,15 +242,14 @@ namespace Lumina.Emby.Search
                 var isMetadataRefresh = (updateReason & (
                     ItemUpdateType.MetadataDownload |
                     ItemUpdateType.MetadataImport |
-                    ItemUpdateType.MetadataEdit |
-                    ItemUpdateType.ImageUpdate)) != 0;
+                    ItemUpdateType.MetadataEdit)) != 0;
 
                 if (isAdded && isSeriesOrEpisode)
                 {
                     EnqueueItemAndParent(item);
                     ScheduleFlush(cfg.IndexDebounceSeconds);
                 }
-                else if (!isAdded && isSeriesOrEpisode && (isMetadataRefresh || updateReason == ItemUpdateType.None))
+                else if (!isAdded && isSeriesOrEpisode && isMetadataRefresh)
                 {
                     EnqueueItemAndParent(item);
                     ScheduleFlush(cfg.IndexDebounceSeconds);
@@ -344,10 +343,10 @@ namespace Lumina.Emby.Search
                     }
                 }
 
-                if (docs.Count > 0)
+                var upserted = docs.Count > 0 ? _repository.UpsertBatch(docs, cfg) : 0;
+                if (upserted > 0 || deleteIds.Count > 0)
                 {
-                    _repository.UpsertBatch(docs, cfg);
-                    _logger.Info($"[Lumina.Emby] Incremental Chinese search index updated: +{docs.Count} / -{deleteIds.Count} items.");
+                    _logger?.Info($"[Lumina.Emby] Incremental Chinese search index updated: +{upserted} / -{deleteIds.Count} items.");
                 }
             }
             catch (Exception ex)
